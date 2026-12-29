@@ -1,0 +1,166 @@
+export type AppView =
+  | 'landing'
+  | 'dashboard'
+  | 'generator'
+  | 'cheatsheet'
+  | 'practice'
+  | 'papers'
+  | 'vault'
+  | 'mock'
+  | 'coach';
+
+export type QuestionType =
+  | 'MCQ'
+  | 'Assertion-Reasoning'
+  | 'Case-Study'
+  | 'Short Answer'
+  | 'Long Answer';
+
+export type Difficulty = 'Easy' | 'Moderate' | 'Hard';
+
+export interface ExamQuestion {
+  id: string;
+  section: string;
+  type: QuestionType;
+  marks: number;
+  difficulty: Difficulty;
+  topic: string;
+  casePassage?: string;
+  question: string;
+  options: string[];
+  correctIndex: number;
+  answer: string;
+  markingScheme: string[];
+}
+
+export interface GeneratedPaper {
+  title: string;
+  durationMinutes: number;
+  totalMarks: number;
+  generalInstructions: string[];
+  questions: ExamQuestion[];
+  meta?: {
+    classLevel: string;
+    board: string;
+    subject: string;
+    chapter: string;
+    generatedAt: string;
+  };
+}
+
+export interface CheatSheet {
+  title: string;
+  summary: string;
+  formulas: { label: string; expression: string; usage: string }[];
+  keyDatesAndFacts: { key: string; detail: string }[];
+  definitions: { term: string; meaning: string }[];
+  memoryTricks: string[];
+  examTips: string[];
+  meta?: {
+    classLevel: string;
+    subject: string;
+    chapter: string;
+    generatedAt: string;
+  };
+}
+
+export interface Flashcard {
+  id: string;
+  front: string;
+  back: string;
+  hint?: string;
+  topic: string;
+  subject?: string;
+}
+
+export interface FlashcardDeck {
+  deckTitle: string;
+  cards: Flashcard[];
+}
+
+export interface WeakDrill {
+  drillTitle: string;
+  focusSummary: string;
+  questions: {
+    id: string;
+    topic: string;
+    question: string;
+    options: string[];
+    correctIndex: number;
+    explanation: string;
+    coachTip: string;
+  }[];
+}
+
+export interface MissedQuestion {
+  id: string;
+  subject: string;
+  topic: string;
+  question: string;
+  correctAnswer: string;
+  missedAt: string;
+  attempts: number;
+}
+
+export interface VaultItem {
+  id: string;
+  kind: 'note' | 'cheatsheet' | 'paper';
+  title: string;
+  subject: string;
+  chapter: string;
+  classLevel: string;
+  createdAt: string;
+  contentText?: string;
+  cheatSheet?: CheatSheet;
+  paper?: GeneratedPaper;
+}
+
+export interface AchievementBadge {
+  id: string;
+  name: string;
+  description: string;
+  requirement: string;
+  unlockedAt?: string;
+}
+
+export interface StudentProfile {
+  name: string;
+  email: string;
+  classLevel: string;
+  board: string;
+  isSignedIn: boolean;
+  isPro: boolean;
+  proPlan?: 'monthly' | 'annual';
+  xp: number;
+  streakDays: number;
+  streakFreezesLeft: number;
+  lastStudyDate: string;
+  questionsAnswered: number;
+  correctAnswers: number;
+  rapidFireBest: number;
+  pomodorosCompleted: number;
+  dailyGenerationsUsed: number;
+  dailyGenerationsDate: string;
+  unlockedBadges: string[];
+  studyDaysHistory: string[];
+}
+
+export interface SamplePaper {
+  id: string;
+  title: string;
+  classLevel: string;
+  board: string;
+  subject: string;
+  totalMarks: number;
+  durationMinutes: number;
+  yearTag: string;
+  blueprintSummary: string;
+  questions: ExamQuestion[];
+}
+
+export interface FileAttachment {
+  name: string;
+  mimeType: string;
+  data: string; // base64 data URL
+  sizeLabel: string;
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Student Partner",
+  "description": "All-in-one AI study companion, exam-grade question generator, smart revision notes, rapid-fire practice, and board sample paper hub for Classes 6–12.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
