@@ -1,32 +1,104 @@
 import { useMemo, useState } from 'react';
-import { ArrowLeft, BookmarkPlus, Printer } from 'lucide-react';
-import { SAMPLE_PAPERS } from '../data/curriculum';
-import type { SamplePaper, VaultItem } from '../types/study';
+import {
+  ArrowLeft,
+  BookmarkPlus,
+  BookOpen,
+  CheckCircle2,
+  FileText,
+  Printer,
+  XCircle,
+} from 'lucide-react';
+import {
+  OFFICIAL_BOARDS,
+  OFFICIAL_CLASSES,
+  OFFICIAL_PAPERS,
+  OFFICIAL_SUBJECTS,
+  type OfficialPaper,
+  type OfficialQuestion,
+} from '../data/officialPapers';
+import {
+  SYLLABUS_2026,
+  SYLLABUS_BOARDS,
+  type SubjectBlueprint,
+} from '../data/syllabus2026';
+import type { QuestionType, VaultItem } from '../types/study';
 
 interface SamplePapersViewProps {
   onSaveToVault: (item: Omit<VaultItem, 'id' | 'createdAt'>) => void;
 }
 
+function mapToVaultQuestionType(t: OfficialQuestion['type']): QuestionType {
+  switch (t) {
+    case 'MCQ':
+      return 'MCQ';
+    case 'Assertion-Reason':
+      return 'Assertion-Reasoning';
+    case 'Case-Based':
+      return 'Case-Study';
+    case 'LA':
+      return 'Long Answer';
+    case 'VSA':
+    case 'SA':
+    default:
+      return 'Short Answer';
+  }
+}
+
 export function SamplePapersView({ onSaveToVault }: SamplePapersViewProps) {
+  const [viewMode, setViewMode] = useState<'papers' | 'syllabus'>('papers');
+
+  // Official papers filter state
   const [boardFilter, setBoardFilter] = useState('All');
   const [classFilter, setClassFilter] = useState('All');
   const [subjectFilter, setSubjectFilter] = useState('All');
-  const [activePaper, setActivePaper] = useState<SamplePaper | null>(null);
-  const [showAnswers, setShowAnswers] = useState<Record<string, boolean>>({});
+  const [activePaper, setActivePaper] = useState<OfficialPaper | null>(null);
+  const [showAnswers, setShowAnswers] = useState<Record<number, boolean>>({});
+  const [pickedOptions, setPickedOptions] = useState<Record<number, string>>({});
   const [showAllAnswers, setShowAllAnswers] = useState(false);
 
-  const boards = ['All', 'CBSE', 'ICSE', 'JEE Foundation'];
-  const classes = ['All', 'Class 9', 'Class 10', 'Class 12'];
-  const subjects = ['All', 'Science', 'Mathematics', 'Physics', 'Chemistry'];
+  // Syllabus filter state
+  const [sylBoard, setSylBoard] = useState<string>(SYLLABUS_BOARDS[0] || 'CBSE');
+  const availableClasses = useMemo(
+    () => SYLLABUS_2026.filter((s) => s.board === sylBoard).map((s) => s.classLevel),
+    [sylBoard]
+  );
+  const [sylClass, setSylClass] = useState<string>('Class 10');
+  const activeSyllabus = useMemo(
+    () =>
+      SYLLABUS_2026.find((s) => s.board === sylBoard && s.classLevel === sylClass) ||
+      SYLLABUS_2026.find((s) => s.board === sylBoard) ||
+      SYLLABUS_2026[0],
+    [sylBoard, sylClass]
+  );
+  const [sylSubject, setSylSubject] = useState<string>(
+    activeSyllabus?.subjects[0]?.subject || 'Science'
+  );
+  const activeSubjectBlueprint: SubjectBlueprint | undefined = useMemo(
+    () =>
+      activeSyllabus?.subjects.find((sub) => sub.subject === sylSubject) ||
+      activeSyllabus?.subjects[0],
+    [activeSyllabus, sylSubject]
+  );
+
+  const boards = useMemo(() => ['All', ...OFFICIAL_BOARDS], []);
+  const classes = useMemo(() => ['All', ...OFFICIAL_CLASSES], []);
+  const subjects = useMemo(() => ['All', ...OFFICIAL_SUBJECTS], []);
 
   const filtered = useMemo(() => {
-    return SAMPLE_PAPERS.filter((p) => {
+    return OFFICIAL_PAPERS.filter((p) => {
       if (boardFilter !== 'All' && p.board !== boardFilter) return false;
       if (classFilter !== 'All' && p.classLevel !== classFilter) return false;
       if (subjectFilter !== 'All' && p.subject !== subjectFilter) return false;
       return true;
     });
   }, [boardFilter, classFilter, subjectFilter]);
+
+  const handleOpenPaper = (paper: OfficialPaper) => {
+    setActivePaper(paper);
+    setShowAnswers({});
+    setPickedOptions({});
+    setShowAllAnswers(false);
+  };
 
   if (activePaper) {
     return (
@@ -52,28 +124,43 @@ export function SamplePapersView({ onSaveToVault }: SamplePapersViewProps) {
                   kind: 'paper',
                   title: activePaper.title,
                   subject: activePaper.subject,
-                  chapter: activePaper.yearTag,
+                  chapter: `${activePaper.year} Official Blueprint`,
                   classLevel: activePaper.classLevel,
                   paper: {
                     title: activePaper.title,
                     durationMinutes: activePaper.durationMinutes,
                     totalMarks: activePaper.totalMarks,
-                    generalInstructions: [activePaper.blueprintSummary],
-                    questions: activePaper.questions,
+                    generalInstructions: [
+                      `${activePaper.board} ${activePaper.year} · ${activePaper.blueprintSummary}`,
+                    ],
+                    questions: activePaper.questions.map((q) => ({
+                      id: `${activePaper.id}-q${q.qNo}`,
+                      section: q.section,
+                      type: mapToVaultQuestionType(q.type),
+                      marks: q.marks,
+                      difficulty: 'Moderate',
+                      topic: activePaper.subject,
+                      casePassage: q.casePassage,
+                      question: q.question,
+                      options: q.options,
+                      correctIndex: q.options.indexOf(q.correctAnswer),
+                      answer: q.correctAnswer,
+                      markingScheme: q.markingScheme,
+                    })),
                   },
                 })
               }
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
             >
               <BookmarkPlus className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-              <span>Save</span>
+              <span>Save to Vault</span>
             </button>
             <button
               type="button"
               onClick={() => setShowAllAnswers((s) => !s)}
-              className="px-3.5 py-2 min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+              className="px-3.5 py-2 min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
             >
-              {showAllAnswers ? 'Hide Answers' : 'Show Answer Key'}
+              {showAllAnswers ? 'Hide Marking Scheme' : 'Show Full Marking Scheme'}
             </button>
             <button
               type="button"
@@ -87,61 +174,98 @@ export function SamplePapersView({ onSaveToVault }: SamplePapersViewProps) {
         </div>
 
         <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-8 print-paper">
-          <p className="text-xs font-medium text-indigo-600 dark:text-indigo-400">
-            {activePaper.board} · {activePaper.classLevel} · {activePaper.subject} ·{' '}
-            {activePaper.yearTag}
+          <p className="text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+            {activePaper.board} · {activePaper.classLevel} · {activePaper.subject} · Session{' '}
+            {activePaper.year}
           </p>
           <h1 className="mt-1 font-display font-bold text-2xl sm:text-3xl text-slate-900 dark:text-white">
             {activePaper.title}
           </h1>
           <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-            Total Marks: {activePaper.totalMarks} · Duration: {activePaper.durationMinutes} min
+            Total Marks: {activePaper.totalMarks} · Duration: {activePaper.durationMinutes} min ·{' '}
+            {activePaper.questions.length} Questions
           </p>
           <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
             {activePaper.blueprintSummary}
           </p>
 
           <div className="mt-6 divide-y divide-slate-200 dark:divide-slate-800">
-            {activePaper.questions.map((q, idx) => {
-              const revealed = showAllAnswers || Boolean(showAnswers[q.id]);
+            {activePaper.questions.map((q) => {
+              const chosen = pickedOptions[q.qNo];
+              const revealed = showAllAnswers || Boolean(showAnswers[q.qNo]) || chosen !== undefined;
               return (
-                <div key={q.id} className="py-5">
-                  <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+                <div key={q.qNo} className="py-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
                     <span>
-                      {q.section} · {q.type} · {q.difficulty}
+                      {q.section} · {q.type}
                     </span>
-                    <span className="font-mono tabular-nums font-medium">
+                    <span className="font-mono tabular-nums font-semibold text-slate-700 dark:text-slate-300">
                       {q.marks} {q.marks === 1 ? 'mark' : 'marks'}
                     </span>
                   </div>
                   {q.casePassage && (
                     <div className="mt-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-4 text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+                      <p className="text-xs font-semibold text-slate-500 mb-1">
+                        Case / Source Passage:
+                      </p>
                       {q.casePassage}
                     </div>
                   )}
                   <p className="mt-2.5 text-sm sm:text-base font-medium text-slate-900 dark:text-white whitespace-pre-line leading-relaxed">
-                    Q{idx + 1}. {q.question}
+                    <span className="font-mono mr-2 text-indigo-600 dark:text-indigo-400">
+                      Q{q.qNo}.
+                    </span>
+                    {q.question}
                   </p>
                   {q.options.length > 0 && (
-                    <ul className="mt-3 grid sm:grid-cols-2 gap-2 text-sm text-slate-700 dark:text-slate-300">
-                      {q.options.map((o, oi) => (
-                        <li
-                          key={oi}
-                          className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800"
-                        >
-                          <span className="font-mono text-xs mr-2 opacity-70">
-                            ({String.fromCharCode(97 + oi)})
-                          </span>
-                          {o}
-                        </li>
-                      ))}
-                    </ul>
+                    <div className="mt-3 grid sm:grid-cols-2 gap-2.5 text-sm">
+                      {q.options.map((opt, oi) => {
+                        const isRight = opt === q.correctAnswer;
+                        const isPicked = chosen === opt;
+                        let cls =
+                          'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-indigo-400';
+                        if (chosen !== undefined || showAllAnswers) {
+                          if (isRight) {
+                            cls =
+                              'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200';
+                          } else if (isPicked) {
+                            cls =
+                              'border-rose-500 bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-200';
+                          }
+                        }
+                        return (
+                          <button
+                            key={oi}
+                            type="button"
+                            onClick={() => {
+                              if (chosen !== undefined) return;
+                              setPickedOptions((prev) => ({ ...prev, [q.qNo]: opt }));
+                              setShowAnswers((prev) => ({ ...prev, [q.qNo]: true }));
+                            }}
+                            className={`text-left px-3.5 py-2.5 min-h-[42px] rounded-xl border flex items-center justify-between gap-2 transition-colors cursor-pointer ${cls}`}
+                          >
+                            <span>
+                              <span className="font-mono text-xs mr-2 opacity-70">
+                                ({String.fromCharCode(97 + oi)})
+                              </span>
+                              {opt}
+                            </span>
+                            {(chosen !== undefined || showAllAnswers) && isRight && (
+                              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                            )}
+                            {chosen !== undefined && isPicked && !isRight && (
+                              <XCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
                   )}
 
                   {!revealed && (
                     <button
                       type="button"
-                      onClick={() => setShowAnswers((s) => ({ ...s, [q.id]: true }))}
+                      onClick={() => setShowAnswers((s) => ({ ...s, [q.qNo]: true }))}
                       className="mt-3 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer no-print"
                     >
                       Show Marking Scheme
@@ -151,16 +275,18 @@ export function SamplePapersView({ onSaveToVault }: SamplePapersViewProps) {
                   {revealed && (
                     <div className="mt-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 p-4 text-sm">
                       <p className="font-semibold text-emerald-800 dark:text-emerald-300">
-                        Model Answer
+                        Official Answer & Marking Scheme
                       </p>
-                      <p className="mt-1 text-slate-700 dark:text-slate-200 leading-relaxed">
-                        {q.answer}
+                      <p className="mt-1 text-slate-700 dark:text-slate-200 whitespace-pre-line leading-relaxed">
+                        {q.correctAnswer}
                       </p>
-                      <ul className="mt-2 list-disc list-inside text-xs text-slate-600 dark:text-slate-400 space-y-0.5">
-                        {q.markingScheme.map((m, mi) => (
-                          <li key={mi}>{m}</li>
-                        ))}
-                      </ul>
+                      {q.markingScheme.length > 0 && (
+                        <ul className="mt-2 list-disc list-inside text-xs text-slate-600 dark:text-slate-400 space-y-1">
+                          {q.markingScheme.map((m, mi) => (
+                            <li key={mi}>{m}</li>
+                          ))}
+                        </ul>
+                      )}
                     </div>
                   )}
                 </div>
@@ -174,92 +300,279 @@ export function SamplePapersView({ onSaveToVault }: SamplePapersViewProps) {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-24 md:pb-12 space-y-6">
-      <div>
-        <h1 className="font-display font-extrabold text-3xl tracking-tight text-slate-900 dark:text-white">
-          Sample Paper Hub
-        </h1>
-        <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-          Filterable library of blueprint-accurate board and foundation papers with marking schemes.
-        </p>
-      </div>
-
-      <div className="flex flex-wrap gap-3 items-center">
-        <select
-          aria-label="Filter by board"
-          value={boardFilter}
-          onChange={(e) => setBoardFilter(e.target.value)}
-          className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-sm text-slate-800 dark:text-slate-100 min-h-[40px]"
-        >
-          {boards.map((b) => (
-            <option key={b} value={b}>
-              {b === 'All' ? 'All Boards / Exams' : b}
-            </option>
-          ))}
-        </select>
-
-        <select
-          aria-label="Filter by class"
-          value={classFilter}
-          onChange={(e) => setClassFilter(e.target.value)}
-          className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-sm text-slate-800 dark:text-slate-100 min-h-[40px]"
-        >
-          {classes.map((c) => (
-            <option key={c} value={c}>
-              {c === 'All' ? 'All Classes' : c}
-            </option>
-          ))}
-        </select>
-
-        <select
-          aria-label="Filter by subject"
-          value={subjectFilter}
-          onChange={(e) => setSubjectFilter(e.target.value)}
-          className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-sm text-slate-800 dark:text-slate-100 min-h-[40px]"
-        >
-          {subjects.map((s) => (
-            <option key={s} value={s}>
-              {s === 'All' ? 'All Subjects' : s}
-            </option>
-          ))}
-        </select>
-
-        <span className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums ml-auto">
-          {filtered.length} paper{filtered.length === 1 ? '' : 's'}
-        </span>
-      </div>
-
-      {filtered.length === 0 ? (
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-10 text-center text-sm text-slate-500 dark:text-slate-400">
-          No sample papers match those filters yet. Try resetting a filter above.
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <h1 className="font-display font-extrabold text-3xl tracking-tight text-slate-900 dark:text-white">
+            Sample Paper Hub (2026–27)
+          </h1>
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+            10 complete blueprint-accurate board papers plus official 2026–27 chapter syllabi for
+            CBSE, ICSE & State Boards.
+          </p>
         </div>
-      ) : (
-        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {filtered.map((paper) => (
-            <button
-              key={paper.id}
-              type="button"
-              onClick={() => setActivePaper(paper)}
-              className="text-left rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-indigo-400 dark:hover:border-indigo-500 p-6 flex flex-col transition-colors cursor-pointer"
+
+        <div className="flex max-w-full overflow-x-auto whitespace-nowrap items-center gap-1 p-1 bg-slate-200/70 dark:bg-slate-800 rounded-xl self-start">
+          <button
+            type="button"
+            onClick={() => setViewMode('papers')}
+            className={`shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer min-h-[38px] ${
+              viewMode === 'papers'
+                ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <FileText className="w-4 h-4" />
+            <span>Official Papers ({OFFICIAL_PAPERS.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('syllabus')}
+            className={`shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer min-h-[38px] ${
+              viewMode === 'syllabus'
+                ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <BookOpen className="w-4 h-4" />
+            <span>2026–27 Syllabus & Blueprints</span>
+          </button>
+        </div>
+      </div>
+
+      {viewMode === 'papers' ? (
+        <>
+          <div className="flex flex-wrap gap-3 items-center">
+            <select
+              aria-label="Filter by board"
+              value={boardFilter}
+              onChange={(e) => setBoardFilter(e.target.value)}
+              className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-sm text-slate-800 dark:text-slate-100 min-h-[40px]"
             >
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                {paper.board} · {paper.classLevel} · {paper.subject}
-              </p>
-              <h2 className="mt-2 font-display font-bold text-lg text-slate-900 dark:text-white leading-snug">
-                {paper.title}
-              </h2>
-              <p className="mt-2 text-sm text-slate-600 dark:text-slate-400 leading-relaxed flex-1">
-                {paper.blueprintSummary}
-              </p>
-              <div className="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs font-mono tabular-nums text-slate-600 dark:text-slate-300">
-                <span>
-                  {paper.totalMarks} marks · {paper.durationMinutes} min
-                </span>
-                <span className="font-sans font-semibold text-indigo-600 dark:text-indigo-400">
-                  Open Paper
-                </span>
+              {boards.map((b) => (
+                <option key={b} value={b}>
+                  {b === 'All' ? 'All Boards' : b}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Filter by class"
+              value={classFilter}
+              onChange={(e) => setClassFilter(e.target.value)}
+              className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-sm text-slate-800 dark:text-slate-100 min-h-[40px]"
+            >
+              {classes.map((c) => (
+                <option key={c} value={c}>
+                  {c === 'All' ? 'All Classes' : c}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Filter by subject"
+              value={subjectFilter}
+              onChange={(e) => setSubjectFilter(e.target.value)}
+              className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-sm text-slate-800 dark:text-slate-100 min-h-[40px]"
+            >
+              {subjects.map((s) => (
+                <option key={s} value={s}>
+                  {s === 'All' ? 'All Subjects' : s}
+                </option>
+              ))}
+            </select>
+
+            {(boardFilter !== 'All' || classFilter !== 'All' || subjectFilter !== 'All') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setBoardFilter('All');
+                  setClassFilter('All');
+                  setSubjectFilter('All');
+                }}
+                className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+              >
+                Reset filters
+              </button>
+            )}
+
+            <span className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums ml-auto">
+              {filtered.length} paper{filtered.length === 1 ? '' : 's'}
+            </span>
+          </div>
+
+          {filtered.length === 0 ? (
+            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-10 text-center text-sm text-slate-500 dark:text-slate-400">
+              No sample papers match those filters. Try resetting a filter above.
+            </div>
+          ) : (
+            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {filtered.map((paper) => (
+                <button
+                  key={paper.id}
+                  type="button"
+                  onClick={() => handleOpenPaper(paper)}
+                  className="text-left rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-indigo-400 dark:hover:border-indigo-500 p-6 flex flex-col transition-colors cursor-pointer"
+                >
+                  <p className="text-xs font-medium text-indigo-600 dark:text-indigo-400">
+                    {paper.board} · {paper.classLevel} · {paper.subject} · {paper.year}
+                  </p>
+                  <h2 className="mt-2 font-display font-bold text-lg text-slate-900 dark:text-white leading-snug">
+                    {paper.title}
+                  </h2>
+                  <p className="mt-2 text-sm text-slate-600 dark:text-slate-400 leading-relaxed flex-1">
+                    {paper.blueprintSummary}
+                  </p>
+                  <div className="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                    <span>
+                      {paper.questions.length} Qs · {paper.totalMarks}m · {paper.durationMinutes} min
+                    </span>
+                    <span className="font-sans font-semibold text-indigo-600 dark:text-indigo-400">
+                      Open Paper
+                    </span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </>
+      ) : (
+        <div className="space-y-6">
+          <div className="flex flex-wrap gap-3 items-center">
+            <select
+              aria-label="Syllabus board"
+              value={sylBoard}
+              onChange={(e) => {
+                const nextBoard = e.target.value;
+                setSylBoard(nextBoard);
+                const nextClasses = SYLLABUS_2026.filter((s) => s.board === nextBoard).map(
+                  (s) => s.classLevel
+                );
+                const nextClass = nextClasses.includes('Class 10') ? 'Class 10' : nextClasses[0];
+                setSylClass(nextClass);
+                const entry = SYLLABUS_2026.find(
+                  (s) => s.board === nextBoard && s.classLevel === nextClass
+                );
+                if (entry?.subjects[0]) setSylSubject(entry.subjects[0].subject);
+              }}
+              className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-sm text-slate-800 dark:text-slate-100 min-h-[40px]"
+            >
+              {SYLLABUS_BOARDS.map((b) => (
+                <option key={b} value={b}>
+                  {b}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Syllabus class"
+              value={activeSyllabus?.classLevel || sylClass}
+              onChange={(e) => {
+                const nextClass = e.target.value;
+                setSylClass(nextClass);
+                const entry = SYLLABUS_2026.find(
+                  (s) => s.board === sylBoard && s.classLevel === nextClass
+                );
+                if (entry?.subjects[0]) setSylSubject(entry.subjects[0].subject);
+              }}
+              className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-sm text-slate-800 dark:text-slate-100 min-h-[40px]"
+            >
+              {availableClasses.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+
+            <div className="flex max-w-full overflow-x-auto whitespace-nowrap gap-1.5">
+              {activeSyllabus?.subjects.map((sub) => (
+                <button
+                  key={sub.subject}
+                  type="button"
+                  onClick={() => setSylSubject(sub.subject)}
+                  className={`shrink-0 px-3 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer min-h-[38px] ${
+                    activeSubjectBlueprint?.subject === sub.subject
+                      ? 'bg-indigo-600 text-white'
+                      : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                  }`}
+                >
+                  {sub.subject}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {activeSubjectBlueprint && (
+            <div className="grid lg:grid-cols-12 gap-6 items-start">
+              <div className="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-4">
+                <div>
+                  <p className="text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+                    {activeSyllabus.board} · {activeSyllabus.classLevel} · Session 2026–27
+                  </p>
+                  <h2 className="mt-1 font-display font-bold text-2xl text-slate-900 dark:text-white">
+                    {activeSubjectBlueprint.subject} Official Blueprint
+                  </h2>
+                  <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+                    {activeSubjectBlueprint.patternSummary}
+                  </p>
+                  <p className="mt-2 text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                    Theory: {activeSubjectBlueprint.totalMarks} marks · Internal/Practical:{' '}
+                    {activeSubjectBlueprint.internalMarks} marks · Duration:{' '}
+                    {activeSubjectBlueprint.durationMinutes} min
+                  </p>
+                </div>
+
+                <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+                  <table className="w-full text-left border-collapse text-xs sm:text-sm min-w-[460px]">
+                    <thead>
+                      <tr className="bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400">
+                        <th className="py-3 px-4 font-semibold">Section</th>
+                        <th className="py-3 px-4 font-semibold">Question Format</th>
+                        <th className="py-3 px-4 font-semibold text-right">Qty</th>
+                        <th className="py-3 px-4 font-semibold text-right">Marks</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {activeSubjectBlueprint.sections.map((sec) => (
+                        <tr key={sec.section}>
+                          <td className="py-3 px-4 font-semibold text-slate-900 dark:text-white whitespace-nowrap">
+                            {sec.section}
+                          </td>
+                          <td className="py-3 px-4 text-slate-600 dark:text-slate-300">
+                            {sec.questionType}
+                            {sec.notes && (
+                              <p className="text-[11px] text-slate-500 mt-0.5">{sec.notes}</p>
+                            )}
+                          </td>
+                          <td className="py-3 px-4 font-mono tabular-nums text-right text-slate-700 dark:text-slate-300">
+                            {sec.count} × {sec.marksEach}
+                          </td>
+                          <td className="py-3 px-4 font-mono tabular-nums text-right font-semibold text-indigo-600 dark:text-indigo-400">
+                            {sec.totalMarks}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
-            </button>
-          ))}
+
+              <div className="lg:col-span-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6">
+                <h3 className="font-display font-bold text-lg text-slate-900 dark:text-white">
+                  2026–27 Chapters ({activeSubjectBlueprint.chapters.length})
+                </h3>
+                <ul className="mt-4 divide-y divide-slate-100 dark:divide-slate-800 text-sm">
+                  {activeSubjectBlueprint.chapters.map((ch, idx) => (
+                    <li key={ch} className="py-2.5 flex items-start gap-3">
+                      <span className="font-mono text-xs text-slate-400 mt-0.5 shrink-0 w-5">
+                        {String(idx + 1).padStart(2, '0')}
+                      </span>
+                      <span className="text-slate-700 dark:text-slate-200">{ch}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>
