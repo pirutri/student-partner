@@ -3,6 +3,7 @@ import { DashboardView } from './components/DashboardView';
 import { GeneratorView } from './components/GeneratorView';
 import { LandingPage } from './components/LandingPage';
 import { AuthModal, ProModal } from './components/Modals';
+import { InAppBrowserBanner } from './components/InAppBrowserBanner';
 import { OfflineBanner } from './components/PWAInstallButton';
 import { PracticeView } from './components/PracticeView';
 import { SamplePapersView } from './components/SamplePapersView';
@@ -24,6 +25,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors">
+      <InAppBrowserBanner />
       <TopNav
         view={view}
         onNavigate={navigate}

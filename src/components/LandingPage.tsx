@@ -149,11 +149,11 @@ export function LandingPage({
                   </div>
                 </div>
               )}
-              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/85 via-slate-950/40 to-transparent p-6 sm:p-8 text-white">
-                <p className="text-xs font-medium text-amber-300">
+              <div className="absolute inset-0 flex flex-col justify-end bg-[linear-gradient(to_top,rgba(0,0,0,0.85),rgba(0,0,0,0.2))] p-6 sm:p-8 text-white">
+                <p className="text-xs font-semibold text-amber-300 drop-shadow-sm">
                   CBSE · ICSE · State Boards · Foundation
                 </p>
-                <p className="mt-1 font-display font-semibold text-lg sm:text-xl leading-snug">
+                <p className="mt-1 font-display font-semibold text-lg sm:text-xl leading-snug drop-shadow-sm">
                   From messy notes to marking-scheme answers in seconds.
                 </p>
               </div>

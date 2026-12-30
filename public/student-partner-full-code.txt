@@ -1,5 +1,5 @@
 STUDENT PARTNER — COMPLETE UNZIPPED SOURCE CODE
-Includes all 25 source files. Uses gemini-2.5-flash with ai.models.generateContent. Payment gateway backend removed; add your payment link in PAYMENT_LINKS inside src/components/Modals.tsx.
+Includes all 26 source files. Uses gemini-2.5-flash with ai.models.generateContent. Payment gateway backend removed; add your payment link in PAYMENT_LINKS inside src/components/Modals.tsx.
 ========================================================================
 
 
@@ -937,6 +937,7 @@ import { DashboardView } from './components/DashboardView';
 import { GeneratorView } from './components/GeneratorView';
 import { LandingPage } from './components/LandingPage';
 import { AuthModal, ProModal } from './components/Modals';
+import { InAppBrowserBanner } from './components/InAppBrowserBanner';
 import { OfflineBanner } from './components/PWAInstallButton';
 import { PracticeView } from './components/PracticeView';
 import { SamplePapersView } from './components/SamplePapersView';
@@ -958,6 +959,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors">
+      <InAppBrowserBanner />
       <TopNav
         view={view}
         onNavigate={navigate}
@@ -2725,6 +2727,52 @@ export function WorkspaceQuickBar({
 
 
 ========================================================================
+FILE: src/components/InAppBrowserBanner.tsx
+========================================================================
+
+import { useEffect, useState } from 'react';
+import { X } from 'lucide-react';
+
+const IN_APP_BROWSER_RE = /Instagram|WhatsApp/i;
+
+export function InAppBrowserBanner() {
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    if (typeof navigator === 'undefined') return;
+    if (IN_APP_BROWSER_RE.test(navigator.userAgent)) {
+      setVisible(true);
+    }
+  }, []);
+
+  if (!visible) return null;
+
+  return (
+    <div
+      role="region"
+      aria-label="Browser recommendation"
+      className="w-full bg-amber-500 text-slate-950 px-3 sm:px-4 py-2 text-xs font-semibold no-print"
+    >
+      <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
+        <p className="leading-snug">
+          Tap ••• at the top right → Open in Chrome so your progress, PDFs, and payments work
+          properly.
+        </p>
+        <button
+          type="button"
+          onClick={() => setVisible(false)}
+          aria-label="Dismiss banner"
+          className="shrink-0 p-1 rounded-md hover:bg-black/10 transition-colors cursor-pointer"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+
+========================================================================
 FILE: src/components/PWAInstallButton.tsx
 ========================================================================
 
@@ -3261,11 +3309,11 @@ export function LandingPage({
                   </div>
                 </div>
               )}
-              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/85 via-slate-950/40 to-transparent p-6 sm:p-8 text-white">
-                <p className="text-xs font-medium text-amber-300">
+              <div className="absolute inset-0 flex flex-col justify-end bg-[linear-gradient(to_top,rgba(0,0,0,0.85),rgba(0,0,0,0.2))] p-6 sm:p-8 text-white">
+                <p className="text-xs font-semibold text-amber-300 drop-shadow-sm">
                   CBSE · ICSE · State Boards · Foundation
                 </p>
-                <p className="mt-1 font-display font-semibold text-lg sm:text-xl leading-snug">
+                <p className="mt-1 font-display font-semibold text-lg sm:text-xl leading-snug drop-shadow-sm">
                   From messy notes to marking-scheme answers in seconds.
                 </p>
               </div>
@@ -4408,7 +4456,7 @@ export function GeneratorView({
           </p>
         </div>
 
-        <div className="inline-flex items-center gap-1 p-1 bg-slate-200/70 dark:bg-slate-800 rounded-xl self-start">
+        <div className="flex max-w-full overflow-x-auto whitespace-nowrap items-center gap-1 p-1 bg-slate-200/70 dark:bg-slate-800 rounded-xl self-start">
           {[
             { id: 'questions' as const, label: 'Exam Questions' },
             { id: 'cheatsheet' as const, label: 'Cheat Sheet' },
@@ -4418,7 +4466,7 @@ export function GeneratorView({
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
-              className={`px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer min-h-[38px] ${
+              className={`shrink-0 px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer min-h-[38px] ${
                 tab === t.id
                   ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
