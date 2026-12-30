@@ -80,12 +80,37 @@ export const studyApi = {
     return postJson<WeakDrill>('/api/weak-area-drill', { missedQuestions });
   },
 
+  gradeHandwriting(payload: {
+    question: string;
+    marks: number;
+    markingScheme: string[];
+    officialAnswer?: string;
+    board?: string;
+    subject?: string;
+    attachment: FileAttachment;
+  }): Promise<import('../types/study').HandwritingGradeResult> {
+    return postJson('/api/grade-handwriting', {
+      question: payload.question,
+      marks: payload.marks,
+      markingScheme: payload.markingScheme,
+      officialAnswer: payload.officialAnswer,
+      board: payload.board,
+      subject: payload.subject,
+      attachment: {
+        data: payload.attachment.data,
+        mimeType: payload.attachment.mimeType,
+        name: payload.attachment.name,
+      },
+    });
+  },
+
   getProviderEndpoints() {
     return {
       gemini: '/api/generate-questions',
       cheatsheet: '/api/generate-cheatsheet',
       flashcards: '/api/generate-flashcards',
       weakCoach: '/api/weak-area-drill',
+      gradeHandwriting: '/api/grade-handwriting',
     };
   },
 };

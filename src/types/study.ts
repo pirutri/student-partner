@@ -182,3 +182,19 @@ export interface FileAttachment {
   data: string; // base64 data URL
   sizeLabel: string;
 }
+
+export interface HandwritingGradeResult {
+  marksAwarded: number;
+  maxMarks: number;
+  verdict: string;
+  transcribedText: string;
+  strengths: string[];
+  missingKeywords: string[];
+  stepBreakdown: {
+    step: string;
+    awarded: string;
+    comment: string;
+  }[];
+  idealAnswer: string;
+}
+

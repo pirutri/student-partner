@@ -442,6 +442,116 @@ app.post('/api/weak-area-drill', async (req: Request, res: Response) => {
   }
 });
 
+app.post('/api/grade-handwriting', async (req: Request, res: Response) => {
+  if (!ensureGeminiConfigured(res)) return;
+
+  try {
+    const {
+      question = '',
+      marks = 3,
+      markingScheme = [],
+      officialAnswer = '',
+      board = 'CBSE',
+      subject = '',
+      attachment,
+    } = req.body ?? {};
+
+    if (!attachment?.data || !attachment?.mimeType) {
+      res.status(400).json({ error: 'Please upload a clear photo of your handwritten answer.' });
+      return;
+    }
+
+    const cleanQuestion = String(question || '').slice(0, 1500).trim();
+    const maxMarks = Math.max(1, Number(marks) || 3);
+    const schemeLines = Array.isArray(markingScheme)
+      ? markingScheme.map((s) => String(s)).join('\n- ')
+      : String(markingScheme || '');
+    const cleanAnswer = String(officialAnswer || '').slice(0, 2000).trim();
+
+    if (!cleanQuestion) {
+      res.status(400).json({ error: 'Missing question text for grading.' });
+      return;
+    }
+
+    const prompt = [
+      `You are a strict, fair ${board} Board Head Examiner grading a student's handwritten notebook answer photo${subject ? ` for ${subject}` : ''}.`,
+      `Question (${maxMarks} marks):\n${cleanQuestion}`,
+      cleanAnswer ? `Official Reference Answer:\n${cleanAnswer}` : '',
+      schemeLines ? `Official Step-by-Step Marking Scheme:\n- ${schemeLines}` : '',
+      'Carefully read the handwritten answer in the attached image (including equations, units, Hindi or English text, and diagrams if any).',
+      `Award realistic board marks between 0 and ${maxMarks} (half-marks like 2.5 are encouraged where appropriate).`,
+      'List exact MISSING board keywords or formulas/units that cost marks in missingKeywords (empty array only if full marks).',
+      'Give a stepBreakdown matching the marking scheme points, brief strengths, a concise transcribedText summary of what the student wrote, and a crisp full-marks idealAnswer.',
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+
+    const response = await ai.models.generateContent({
+      model: MODEL,
+      contents: buildMultimodalContents(prompt, attachment),
+      config: {
+        systemInstruction:
+          'Return strictly valid JSON matching the schema. Be encouraging yet exam-accurate like a real Indian board evaluator.',
+        responseMimeType: 'application/json',
+        responseJsonSchema: {
+          type: 'object',
+          properties: {
+            marksAwarded: { type: 'number' },
+            maxMarks: { type: 'number' },
+            verdict: { type: 'string' },
+            transcribedText: { type: 'string' },
+            strengths: {
+              type: 'array',
+              items: { type: 'string' },
+            },
+            missingKeywords: {
+              type: 'array',
+              items: { type: 'string' },
+            },
+            stepBreakdown: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  step: { type: 'string' },
+                  awarded: { type: 'string' },
+                  comment: { type: 'string' },
+                },
+                required: ['step', 'awarded', 'comment'],
+              },
+            },
+            idealAnswer: { type: 'string' },
+          },
+          required: [
+            'marksAwarded',
+            'maxMarks',
+            'verdict',
+            'transcribedText',
+            'strengths',
+            'missingKeywords',
+            'stepBreakdown',
+            'idealAnswer',
+          ],
+        },
+      },
+    });
+
+    const parsed = JSON.parse(sanitizeJsonText(response.text));
+    const awarded = Math.min(maxMarks, Math.max(0, Number(parsed.marksAwarded) || 0));
+    res.json({
+      ...parsed,
+      marksAwarded: Math.round(awarded * 2) / 2,
+      maxMarks,
+      missingKeywords: Array.isArray(parsed.missingKeywords) ? parsed.missingKeywords : [],
+      strengths: Array.isArray(parsed.strengths) ? parsed.strengths : [],
+      stepBreakdown: Array.isArray(parsed.stepBreakdown) ? parsed.stepBreakdown : [],
+    });
+  } catch (err) {
+    const { status, message } = extractGeminiError(err);
+    res.status(status).json({ error: message });
+  }
+});
+
 async function startServer() {
   const isProd = process.env.NODE_ENV === 'production';
 

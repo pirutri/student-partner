@@ -107,7 +107,13 @@ export default function App() {
           />
         )}
 
-        {view === 'papers' && <SamplePapersView onSaveToVault={store.saveToVault} />}
+        {view === 'papers' && (
+          <SamplePapersView
+            onSaveToVault={store.saveToVault}
+            onRecordQuestionAttempt={store.recordQuestionAttempt}
+            onShowToast={store.showToast}
+          />
+        )}
 
         {view === 'vault' && (
           <VaultView

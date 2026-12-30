@@ -4,8 +4,10 @@ import {
   BookmarkPlus,
   BookOpen,
   CheckCircle2,
+  Clock,
   FileText,
   Printer,
+  X,
   XCircle,
 } from 'lucide-react';
 import {
@@ -21,10 +23,18 @@ import {
   SYLLABUS_BOARDS,
   type SubjectBlueprint,
 } from '../data/syllabus2026';
-import type { QuestionType, VaultItem } from '../types/study';
+import type { MissedQuestion, QuestionType, VaultItem } from '../types/study';
+import { CBTExamSimulator } from './CBTExamSimulator';
+import { HandwritingGrader } from './HandwritingGrader';
+import { PrintableBoardPaper } from './PrintableBoardPaper';
 
 interface SamplePapersViewProps {
   onSaveToVault: (item: Omit<VaultItem, 'id' | 'createdAt'>) => void;
+  onRecordQuestionAttempt: (opts: {
+    isCorrect: boolean;
+    missed?: Omit<MissedQuestion, 'missedAt' | 'attempts'>;
+  }) => void;
+  onShowToast: (msg: string) => void;
 }
 
 function mapToVaultQuestionType(t: OfficialQuestion['type']): QuestionType {
@@ -44,14 +54,20 @@ function mapToVaultQuestionType(t: OfficialQuestion['type']): QuestionType {
   }
 }
 
-export function SamplePapersView({ onSaveToVault }: SamplePapersViewProps) {
+export function SamplePapersView({
+  onSaveToVault,
+  onRecordQuestionAttempt,
+  onShowToast,
+}: SamplePapersViewProps) {
   const [viewMode, setViewMode] = useState<'papers' | 'syllabus'>('papers');
 
   // Official papers filter state
   const [boardFilter, setBoardFilter] = useState('All');
   const [classFilter, setClassFilter] = useState('All');
   const [subjectFilter, setSubjectFilter] = useState('All');
+  const [pendingPaper, setPendingPaper] = useState<OfficialPaper | null>(null);
   const [activePaper, setActivePaper] = useState<OfficialPaper | null>(null);
+  const [paperMode, setPaperMode] = useState<'study' | 'exam'>('study');
   const [showAnswers, setShowAnswers] = useState<Record<number, boolean>>({});
   const [pickedOptions, setPickedOptions] = useState<Record<number, string>>({});
   const [showAllAnswers, setShowAllAnswers] = useState(false);
@@ -94,13 +110,39 @@ export function SamplePapersView({ onSaveToVault }: SamplePapersViewProps) {
   }, [boardFilter, classFilter, subjectFilter]);
 
   const handleOpenPaper = (paper: OfficialPaper) => {
+    setPendingPaper(paper);
+  };
+
+  const launchPaper = (paper: OfficialPaper, mode: 'study' | 'exam') => {
+    setPendingPaper(null);
     setActivePaper(paper);
+    setPaperMode(mode);
     setShowAnswers({});
     setPickedOptions({});
     setShowAllAnswers(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  if (activePaper && paperMode === 'exam') {
+    return (
+      <CBTExamSimulator
+        paper={activePaper}
+        onExit={() => {
+          setActivePaper(null);
+          setPaperMode('study');
+        }}
+        onRecordQuestionAttempt={onRecordQuestionAttempt}
+        onShowToast={onShowToast}
+      />
+    );
+  }
+
   if (activePaper) {
+    const generalInstructions = [
+      `This paper is structured strictly per the ${activePaper.board} ${activePaper.year} blueprint (${activePaper.blueprintSummary}).`,
+      `All ${activePaper.questions.length} questions carry marks as indicated against each question.`,
+      'Use a clean notebook sheet for 2-, 3-, 4-, and 5-mark subjective answers and check them with Photo-to-Marks.',
+    ];
     return (
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-24 md:pb-12">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-6 no-print">
@@ -164,16 +206,37 @@ export function SamplePapersView({ onSaveToVault }: SamplePapersViewProps) {
             </button>
             <button
               type="button"
+              onClick={() => launchPaper(activePaper, 'exam')}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold cursor-pointer"
+            >
+              <Clock className="w-4 h-4" />
+              <span>Real Exam Mode</span>
+            </button>
+            <button
+              type="button"
               onClick={() => window.print()}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold cursor-pointer"
             >
               <Printer className="w-4 h-4" />
-              <span>Print / PDF</span>
+              <span>Download Printable Exam PDF</span>
             </button>
           </div>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-8 print-paper">
+        {/* Dedicated Official Print Layout */}
+        <PrintableBoardPaper
+          board={activePaper.board}
+          classLevel={activePaper.classLevel}
+          subject={activePaper.subject}
+          title={activePaper.title}
+          year={activePaper.year}
+          totalMarks={activePaper.totalMarks}
+          durationMinutes={activePaper.durationMinutes}
+          generalInstructions={generalInstructions}
+          questions={activePaper.questions}
+        />
+
+        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-8 no-print">
           <p className="text-xs font-semibold text-indigo-600 dark:text-indigo-400">
             {activePaper.board} · {activePaper.classLevel} · {activePaper.subject} · Session{' '}
             {activePaper.year}
@@ -288,6 +351,17 @@ export function SamplePapersView({ onSaveToVault }: SamplePapersViewProps) {
                         </ul>
                       )}
                     </div>
+                  )}
+
+                  {q.options.length === 0 && q.marks >= 2 && (
+                    <HandwritingGrader
+                      question={q.question}
+                      marks={q.marks}
+                      markingScheme={q.markingScheme}
+                      officialAnswer={q.correctAnswer}
+                      board={activePaper.board}
+                      subject={activePaper.subject}
+                    />
                   )}
                 </div>
               );
@@ -573,6 +647,79 @@ export function SamplePapersView({ onSaveToVault }: SamplePapersViewProps) {
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {/* Study Mode vs Real Exam Mode Picker Modal */}
+      {pendingPaper && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Choose paper mode"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm no-print"
+        >
+          <div className="w-full max-w-lg rounded-3xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-6 sm:p-7 space-y-5 shadow-2xl">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+                  {pendingPaper.board} · {pendingPaper.classLevel} · {pendingPaper.subject} ·{' '}
+                  {pendingPaper.year}
+                </p>
+                <h2 className="mt-1 font-display font-bold text-xl text-slate-900 dark:text-white leading-snug">
+                  {pendingPaper.title}
+                </h2>
+                <p className="mt-1 text-xs font-mono text-slate-500 dark:text-slate-400">
+                  {pendingPaper.questions.length} Questions · {pendingPaper.totalMarks} Marks ·{' '}
+                  {pendingPaper.durationMinutes} Minutes
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPendingPaper(null)}
+                aria-label="Close mode selector"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <button
+                type="button"
+                onClick={() => launchPaper(pendingPaper, 'study')}
+                className="w-full text-left rounded-2xl border border-slate-200 dark:border-slate-700 hover:border-indigo-500 bg-slate-50 dark:bg-slate-950 p-4 transition-colors cursor-pointer"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-display font-bold text-base text-slate-900 dark:text-white">
+                    Study Mode (Instant Marking Scheme)
+                  </span>
+                  <BookOpen className="w-5 h-5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                </div>
+                <p className="mt-1 text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+                  Reveal answers anytime, check handwritten answers with AI camera grading, and
+                  download a printable board PDF.
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => launchPaper(pendingPaper, 'exam')}
+                className="w-full text-left rounded-2xl border border-indigo-300 dark:border-indigo-800 hover:border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/30 p-4 transition-colors cursor-pointer"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-display font-bold text-base text-indigo-900 dark:text-indigo-200">
+                    Real Exam Mode ({pendingPaper.durationMinutes}-Min Countdown Timer)
+                  </span>
+                  <Clock className="w-5 h-5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                </div>
+                <p className="mt-1 text-xs sm:text-sm text-indigo-800/80 dark:text-indigo-300/80">
+                  Full CBT exam simulator with Question Palette (Answered / Review / Unanswered),
+                  hidden answers until submission, auto-submit at 00:00, and scorecard saved to Weak
+                  Spots.
+                </p>
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

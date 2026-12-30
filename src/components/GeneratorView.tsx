@@ -26,6 +26,8 @@ import type {
   StudentProfile,
   VaultItem,
 } from '../types/study';
+import { HandwritingGrader } from './HandwritingGrader';
+import { PrintableBoardPaper } from './PrintableBoardPaper';
 
 interface GeneratorViewProps {
   initialTab: 'questions' | 'cheatsheet' | 'mock';
@@ -484,7 +486,29 @@ export function GeneratorView({
 
       {/* Generated Question Paper */}
       {paper && (
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-8 print-paper space-y-6">
+        <>
+          <PrintableBoardPaper
+            board={paper.meta?.board || board}
+            classLevel={paper.meta?.classLevel || classLevel}
+            subject={paper.meta?.subject || subject}
+            title={paper.title}
+            year="2026-27"
+            totalMarks={paper.totalMarks}
+            durationMinutes={paper.durationMinutes}
+            generalInstructions={paper.generalInstructions}
+            questions={paper.questions.map((q, idx) => ({
+              qNo: idx + 1,
+              section: q.section,
+              type: q.type,
+              marks: q.marks,
+              casePassage: q.casePassage,
+              question: q.question,
+              options: q.options || [],
+              correctAnswer: q.options?.length ? q.options[q.correctIndex] || q.answer : q.answer,
+              markingScheme: q.markingScheme || [],
+            }))}
+          />
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-8 no-print space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-5 border-b border-slate-200 dark:border-slate-800">
             <div>
               <p className="text-xs font-medium text-indigo-600 dark:text-indigo-400">
@@ -522,7 +546,7 @@ export function GeneratorView({
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold cursor-pointer"
               >
                 <Printer className="w-4 h-4" />
-                <span>Print / PDF</span>
+                <span>Download Printable Exam PDF</span>
               </button>
             </div>
           </div>
@@ -639,11 +663,23 @@ export function GeneratorView({
                       )}
                     </div>
                   )}
+
+                  {(!q.options || q.options.length === 0) && q.marks >= 2 && (
+                    <HandwritingGrader
+                      question={q.question}
+                      marks={q.marks}
+                      markingScheme={q.markingScheme || []}
+                      officialAnswer={q.answer}
+                      board={paper.meta?.board || board}
+                      subject={paper.meta?.subject || subject}
+                    />
+                  )}
                 </div>
               );
             })}
           </div>
         </div>
+        </>
       )}
 
       {/* Generated 1-Page Cheat Sheet */}
