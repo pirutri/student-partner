@@ -14,10 +14,12 @@ import {
   Timer,
   Zap,
 } from 'lucide-react';
-import { ACHIEVEMENT_BADGES, BOARDS, CLASS_LEVELS } from '../data/curriculum';
+import { ACHIEVEMENT_BADGES } from '../data/curriculum';
+import { useMasterSyllabus } from '../hooks/useMasterSyllabus';
 import { fireCelebrationConfetti } from '../hooks/useStudyStore';
 import type { AppView, MissedQuestion, StudentProfile } from '../types/study';
 import { PWAInstallButton } from './PWAInstallButton';
+import { SyllabusBadge } from './SyllabusBadge';
 
 interface DashboardViewProps {
   profile: StudentProfile;
@@ -51,6 +53,8 @@ export function DashboardView({
   onPomodoroComplete,
   onShowToast,
 }: DashboardViewProps) {
+  const { boards, classes, activeSession, normalizeBoard, customStore } = useMasterSyllabus();
+  const normalizedBoard = normalizeBoard(profile.board);
   const [presetIdx, setPresetIdx] = useState(0);
   const [secondsLeft, setSecondsLeft] = useState(TIMER_PRESETS[0].seconds);
   const [running, setRunning] = useState(false);
@@ -88,6 +92,12 @@ export function DashboardView({
       {/* Greeting & Class Switcher */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
         <div>
+          <div className="mb-1.5">
+            <SyllabusBadge
+              session={activeSession}
+              isCustom={Boolean(customStore && Object.keys(customStore.overrides).length > 0)}
+            />
+          </div>
           <h1 className="font-display font-extrabold text-3xl sm:text-4xl tracking-tight text-slate-900 dark:text-white">
             Welcome back, {profile.name}
           </h1>
@@ -102,10 +112,10 @@ export function DashboardView({
           <select
             aria-label="Select class"
             value={profile.classLevel}
-            onChange={(e) => onUpdateClassBoard(e.target.value, profile.board)}
+            onChange={(e) => onUpdateClassBoard(e.target.value, normalizedBoard)}
             className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-sm font-medium text-slate-800 dark:text-slate-100 min-h-[42px] focus:outline-none focus:ring-2 focus:ring-indigo-500"
           >
-            {CLASS_LEVELS.map((c) => (
+            {classes.map((c) => (
               <option key={c} value={c}>
                 {c}
               </option>
@@ -113,11 +123,11 @@ export function DashboardView({
           </select>
           <select
             aria-label="Select board"
-            value={profile.board}
+            value={normalizedBoard}
             onChange={(e) => onUpdateClassBoard(profile.classLevel, e.target.value)}
             className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-sm font-medium text-slate-800 dark:text-slate-100 min-h-[42px] focus:outline-none focus:ring-2 focus:ring-indigo-500"
           >
-            {BOARDS.map((b) => (
+            {boards.map((b) => (
               <option key={b} value={b}>
                 {b}
               </option>

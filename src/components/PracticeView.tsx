@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Check,
   CheckCircle2,
@@ -14,12 +14,21 @@ import {
   Zap,
 } from 'lucide-react';
 import { RAPID_FIRE_BANK, STARTER_FLASHCARDS } from '../data/curriculum';
+import { useMasterSyllabus } from '../hooks/useMasterSyllabus';
 import { fireCelebrationConfetti } from '../hooks/useStudyStore';
 import { studyApi } from '../services/api';
-import type { Flashcard, MissedQuestion, StudentProfile, WeakDrill } from '../types/study';
+import type {
+  ExamQuestion,
+  Flashcard,
+  GeneratedPaper,
+  MissedQuestion,
+  StudentProfile,
+  WeakDrill,
+} from '../types/study';
+import { SyllabusBadge } from './SyllabusBadge';
 
 interface PracticeViewProps {
-  initialTab: 'rapid' | 'flashcards' | 'coach';
+  initialTab: 'rapid' | 'drills' | 'flashcards' | 'coach';
   profile: StudentProfile;
   missedQuestions: MissedQuestion[];
   onRecordQuestionAttempt: (opts: {
@@ -42,7 +51,53 @@ export function PracticeView({
   onOpenPro,
   onShowToast,
 }: PracticeViewProps) {
-  const [tab, setTab] = useState<'rapid' | 'flashcards' | 'coach'>(initialTab);
+  const {
+    boards,
+    classes,
+    activeSession,
+    normalizeBoard,
+    getSubjects,
+    getChapters,
+    getDeletedTopics,
+    getSubjectEntry,
+  } = useMasterSyllabus();
+  const [tab, setTab] = useState<'rapid' | 'drills' | 'flashcards' | 'coach'>(initialTab);
+
+  // Dynamic syllabus selector state (shared across Rapid Fire, Topic Drills & Flashcards)
+  const [selBoard, setSelBoard] = useState(() => normalizeBoard(profile.board));
+  const [selClass, setSelClass] = useState(profile.classLevel);
+  const subjects = useMemo(() => getSubjects(selBoard, selClass), [getSubjects, selBoard, selClass]);
+  const [selSubject, setSelSubject] = useState(subjects[0] || 'Science');
+  const chapters = useMemo(
+    () => getChapters(selBoard, selClass, selSubject),
+    [getChapters, selBoard, selClass, selSubject]
+  );
+  const deletedTopics = useMemo(
+    () => getDeletedTopics(selBoard, selClass, selSubject),
+    [getDeletedTopics, selBoard, selClass, selSubject]
+  );
+  const activeSubjectEntry = useMemo(
+    () => getSubjectEntry(selBoard, selClass, selSubject),
+    [getSubjectEntry, selBoard, selClass, selSubject]
+  );
+  const [selChapter, setSelChapter] = useState(chapters[0] || '');
+
+  useEffect(() => {
+    if (subjects.length > 0 && !subjects.includes(selSubject)) {
+      const nextSubj = subjects[0];
+      setSelSubject(nextSubj);
+      setSelChapter(getChapters(selBoard, selClass, nextSubj)[0] || '');
+    } else if (chapters.length > 0 && !chapters.includes(selChapter)) {
+      setSelChapter(chapters[0]);
+    }
+  }, [subjects, selSubject, chapters, selChapter, selBoard, selClass, getChapters]);
+
+  // Topic Drill state
+  const [topicDrill, setTopicDrill] = useState<GeneratedPaper | null>(null);
+  const [topicDrillLoading, setTopicDrillLoading] = useState(false);
+  const [topicDrillError, setTopicDrillError] = useState<string | null>(null);
+  const [topicDrillAnswers, setTopicDrillAnswers] = useState<Record<string, number>>({});
+  const [topicDrillRevealed, setTopicDrillRevealed] = useState<Record<string, boolean>>({});
 
   // Rapid Fire state
   const [rfActive, setRfActive] = useState(false);
@@ -103,7 +158,13 @@ export function PracticeView({
   }, [rfFinished]);
 
   const startRapidFire = () => {
-    const shuffled = [...RAPID_FIRE_BANK].sort(() => Math.random() - 0.5);
+    const matched = RAPID_FIRE_BANK.filter(
+      (q) =>
+        q.subject.toLowerCase().includes(selSubject.toLowerCase().split(' ')[0]) ||
+        q.classLevel === selClass
+    );
+    const sourcePool = matched.length >= 4 ? matched : RAPID_FIRE_BANK;
+    const shuffled = [...sourcePool].sort(() => Math.random() - 0.5);
     setRfDeck(shuffled);
     setRfIndex(0);
     setRfScore(0);
@@ -114,6 +175,56 @@ export function PracticeView({
     setRfFeedback(null);
     setRfFinished(false);
     setRfActive(true);
+  };
+
+  const handleGenerateTopicDrill = async () => {
+    setTopicDrillLoading(true);
+    setTopicDrillError(null);
+    setTopicDrillAnswers({});
+    setTopicDrillRevealed({});
+    try {
+      const res = await studyApi.generateQuestions({
+        board: selBoard,
+        classLevel: selClass,
+        subject: selSubject,
+        chapter: selChapter || selSubject,
+        mode: 'topic_drill',
+        difficulty: 'Mixed',
+      });
+      setTopicDrill(res);
+      onShowToast('10-question competency Topic Drill ready!');
+    } catch (err) {
+      setTopicDrillError(err instanceof Error ? err.message : 'Unable to generate topic drill.');
+    } finally {
+      setTopicDrillLoading(false);
+    }
+  };
+
+  const handleTopicDrillPick = (q: ExamQuestion, optIdx: number) => {
+    if (topicDrillAnswers[q.id] !== undefined) return;
+    const right = optIdx === q.correctIndex;
+    setTopicDrillAnswers((prev) => ({ ...prev, [q.id]: optIdx }));
+    setTopicDrillRevealed((prev) => ({ ...prev, [q.id]: true }));
+    onRecordQuestionAttempt({
+      isCorrect: right,
+      missed: right
+        ? undefined
+        : {
+            id: q.id,
+            subject: selSubject,
+            topic: q.topic || selChapter || 'Topic Drill',
+            question: q.question,
+            correctAnswer: q.options[q.correctIndex] || q.answer,
+            options: q.options,
+            correctIndex: q.correctIndex,
+            explanation: q.answer,
+          },
+    });
+    if (right) {
+      onShowToast('Correct! +10 XP');
+    } else {
+      onShowToast('Saved to Weak Spots in Study Vault');
+    }
   };
 
   const answerRapidFire = (optIdx: number) => {
@@ -179,9 +290,10 @@ export function PracticeView({
     setFcError(null);
     try {
       const deck = await studyApi.generateFlashcards({
-        classLevel: profile.classLevel,
-        subject: 'General',
-        topic: fcTopic.trim(),
+        classLevel: selClass,
+        board: selBoard,
+        subject: selSubject,
+        topic: fcTopic.trim() || selChapter,
       });
       if (deck.cards?.length > 0) {
         setCards(deck.cards);
@@ -208,7 +320,7 @@ export function PracticeView({
     setDrillError(null);
     setDrillAnswers({});
     try {
-      const res = await studyApi.generateWeakAreaDrill(missedQuestions);
+      const res = await studyApi.generateWeakAreaDrill(missedQuestions, selBoard, selClass);
       setDrill(res);
     } catch (err) {
       setDrillError(err instanceof Error ? err.message : 'Unable to build drill.');
@@ -252,17 +364,24 @@ export function PracticeView({
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-24 md:pb-12 space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
+          <div className="mb-1.5">
+            <SyllabusBadge
+              session={activeSubjectEntry?.session || activeSession}
+              isCustom={Boolean(activeSubjectEntry?.isCustom)}
+            />
+          </div>
           <h1 className="font-display font-extrabold text-3xl tracking-tight text-slate-900 dark:text-white">
             Interactive Practice Arena
           </h1>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            Train speed, active recall, and fix missed concepts.
+            Train speed, 50% competency chapter drills, active recall, and fix missed concepts.
           </p>
         </div>
 
-        <div className="inline-flex items-center gap-1 p-1 bg-slate-200/70 dark:bg-slate-800 rounded-xl self-start">
+        <div className="flex max-w-full overflow-x-auto whitespace-nowrap items-center gap-1 p-1 bg-slate-200/70 dark:bg-slate-800 rounded-xl self-start">
           {[
             { id: 'rapid' as const, label: '60s Rapid Fire' },
+            { id: 'drills' as const, label: 'Topic Drills' },
             { id: 'flashcards' as const, label: 'Flashcards' },
             { id: 'coach' as const, label: profile.isPro ? 'Weak-Area Coach' : 'Coach (Pro)' },
           ].map((t) => (
@@ -270,7 +389,7 @@ export function PracticeView({
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
-              className={`px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer min-h-[38px] ${
+              className={`shrink-0 px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer min-h-[38px] ${
                 tab === t.id
                   ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -281,6 +400,218 @@ export function PracticeView({
           ))}
         </div>
       </div>
+
+      {/* Dynamic Board / Class / Subject / Chapter Selector Bar */}
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-3">
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <select
+            aria-label="Practice board"
+            value={selBoard}
+            onChange={(e) => {
+              const next = normalizeBoard(e.target.value);
+              setSelBoard(next);
+              const nextSubjs = getSubjects(next, selClass);
+              const first = nextSubjs[0] || 'Science';
+              setSelSubject(first);
+              setSelChapter(getChapters(next, selClass, first)[0] || '');
+            }}
+            className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs sm:text-sm text-slate-900 dark:text-white min-h-[40px]"
+          >
+            {boards.map((b) => (
+              <option key={b} value={b}>
+                {b}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Practice class"
+            value={selClass}
+            onChange={(e) => {
+              const nextClass = e.target.value;
+              setSelClass(nextClass);
+              const nextSubjs = getSubjects(selBoard, nextClass);
+              const first = nextSubjs.includes(selSubject) ? selSubject : nextSubjs[0] || 'Science';
+              setSelSubject(first);
+              setSelChapter(getChapters(selBoard, nextClass, first)[0] || '');
+            }}
+            className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs sm:text-sm text-slate-900 dark:text-white min-h-[40px]"
+          >
+            {classes.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Practice subject"
+            value={selSubject}
+            onChange={(e) => {
+              const nextSubj = e.target.value;
+              setSelSubject(nextSubj);
+              setSelChapter(getChapters(selBoard, selClass, nextSubj)[0] || '');
+            }}
+            className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs sm:text-sm text-slate-900 dark:text-white min-h-[40px]"
+          >
+            {subjects.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Practice chapter"
+            value={selChapter}
+            onChange={(e) => setSelChapter(e.target.value)}
+            className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs sm:text-sm text-slate-900 dark:text-white min-h-[40px]"
+          >
+            {chapters.map((ch) => (
+              <option key={ch} value={ch}>
+                {ch}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {deletedTopics.length > 0 && (
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            Strictly excludes {deletedTopics.length} deleted topic
+            {deletedTopics.length === 1 ? '' : 's'} (e.g., {deletedTopics.slice(0, 3).join(', ')}) ·
+            50% Competency-Based blueprint.
+          </p>
+        )}
+      </div>
+
+      {/* Topic Drills Mode */}
+      {tab === 'drills' && (
+        <div className="space-y-5">
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h2 className="font-display font-bold text-xl text-slate-900 dark:text-white">
+                {selChapter || selSubject} — Board Topic Drill
+              </h2>
+              <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+                10 fresh questions locked to {selBoard} {selClass} ({activeSubjectEntry?.session || activeSession}): 50% Competency-Based, 20% MCQs, 30% Subjective with marking schemes.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleGenerateTopicDrill}
+              disabled={topicDrillLoading}
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-[44px] rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-sm font-semibold cursor-pointer whitespace-nowrap"
+            >
+              {topicDrillLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+              <span>{topicDrillLoading ? 'Generating...' : 'Start Chapter Drill'}</span>
+            </button>
+          </div>
+
+          {topicDrillError && (
+            <div className="rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 p-3.5 text-sm text-rose-700 dark:text-rose-300">
+              {topicDrillError}
+            </div>
+          )}
+
+          {topicDrill && (
+            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 divide-y divide-slate-200 dark:divide-slate-800">
+              {topicDrill.questions.map((q, idx) => {
+                const picked = topicDrillAnswers[q.id];
+                const isOpen = Boolean(topicDrillRevealed[q.id]);
+                const hasOptions = Array.isArray(q.options) && q.options.length > 0;
+                return (
+                  <div key={q.id} className="py-5 first:pt-0">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+                      <span>
+                        {q.section} · {q.type} · {q.difficulty}
+                      </span>
+                      <span className="font-mono tabular-nums font-semibold text-slate-700 dark:text-slate-300">
+                        {q.marks} {q.marks === 1 ? 'mark' : 'marks'}
+                      </span>
+                    </div>
+                    {q.casePassage && (
+                      <div className="mt-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-4 text-sm text-slate-700 dark:text-slate-300">
+                        {q.casePassage}
+                      </div>
+                    )}
+                    <p className="mt-2.5 text-sm sm:text-base font-medium text-slate-900 dark:text-white whitespace-pre-line leading-relaxed">
+                      <span className="font-mono mr-2 text-indigo-600 dark:text-indigo-400">
+                        Q{idx + 1}.
+                      </span>
+                      {q.question}
+                    </p>
+                    {hasOptions && (
+                      <div className="mt-3 grid sm:grid-cols-2 gap-2.5">
+                        {q.options.map((opt, oi) => {
+                          const right = oi === q.correctIndex;
+                          const chosen = picked === oi;
+                          let cls =
+                            'border-slate-200 dark:border-slate-700 hover:border-indigo-400 text-slate-800 dark:text-slate-200';
+                          if (picked !== undefined) {
+                            if (right)
+                              cls =
+                                'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200';
+                            else if (chosen)
+                              cls =
+                                'border-rose-500 bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-200';
+                          }
+                          return (
+                            <button
+                              key={oi}
+                              type="button"
+                              onClick={() => handleTopicDrillPick(q, oi)}
+                              className={`text-left px-3.5 py-2.5 min-h-[42px] rounded-xl border text-sm flex items-center justify-between gap-2 cursor-pointer ${cls}`}
+                            >
+                              <span>
+                                <span className="font-mono text-xs mr-2 opacity-70">
+                                  ({String.fromCharCode(97 + oi)})
+                                </span>
+                                {opt}
+                              </span>
+                              {picked !== undefined && right && (
+                                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                              )}
+                              {picked !== undefined && chosen && !right && (
+                                <XCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                    {!hasOptions && !isOpen && (
+                      <button
+                        type="button"
+                        onClick={() => setTopicDrillRevealed((p) => ({ ...p, [q.id]: true }))}
+                        className="mt-3 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                      >
+                        Reveal Marking Scheme
+                      </button>
+                    )}
+                    {isOpen && (
+                      <div className="mt-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 p-4 text-sm">
+                        <p className="font-semibold text-emerald-800 dark:text-emerald-300">
+                          Marking Scheme Answer
+                        </p>
+                        <p className="mt-1 text-slate-700 dark:text-slate-200 whitespace-pre-line">
+                          {q.answer}
+                        </p>
+                        {q.markingScheme.length > 0 && (
+                          <ul className="mt-2 list-disc list-inside text-xs text-slate-600 dark:text-slate-400 space-y-1">
+                            {q.markingScheme.map((m, mi) => (
+                              <li key={mi}>{m}</li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Rapid Fire Mode */}
       {tab === 'rapid' && (

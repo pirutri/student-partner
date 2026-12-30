@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Check, Crown, LogOut, ShieldCheck, X } from 'lucide-react';
-import { BOARDS, CLASS_LEVELS } from '../data/curriculum';
+import { useMasterSyllabus } from '../hooks/useMasterSyllabus';
 import type { StudentProfile } from '../types/study';
 
 // Replace these empty strings with your real payment links later (e.g., Razorpay Payment Link, Stripe, UPI link)
@@ -20,10 +20,11 @@ export function AuthModal({
   onSignIn: (name: string, email: string, classLevel: string, board: string) => void;
   onSignOut: () => void;
 }) {
+  const { boards, classes, normalizeBoard } = useMasterSyllabus();
   const [name, setName] = useState(profile.name === 'Guest Scholar' ? '' : profile.name);
   const [email, setEmail] = useState(profile.email);
   const [classLevel, setClassLevel] = useState(profile.classLevel);
-  const [board, setBoard] = useState(profile.board);
+  const [board, setBoard] = useState(() => normalizeBoard(profile.board));
   const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -95,7 +96,7 @@ export function AuthModal({
                 onChange={(e) => setClassLevel(e.target.value)}
                 className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2.5 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
               >
-                {CLASS_LEVELS.map((c) => (
+                {classes.map((c) => (
                   <option key={c} value={c}>
                     {c}
                   </option>
@@ -108,10 +109,10 @@ export function AuthModal({
               </label>
               <select
                 value={board}
-                onChange={(e) => setBoard(e.target.value)}
+                onChange={(e) => setBoard(normalizeBoard(e.target.value))}
                 className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2.5 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
               >
-                {BOARDS.map((b) => (
+                {boards.map((b) => (
                   <option key={b} value={b}>
                     {b}
                   </option>

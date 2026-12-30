@@ -7,7 +7,8 @@ export type AppView =
   | 'papers'
   | 'vault'
   | 'mock'
-  | 'coach';
+  | 'coach'
+  | 'syllabus-updater';
 
 export type QuestionType =
   | 'MCQ'
@@ -44,6 +45,7 @@ export interface GeneratedPaper {
     board: string;
     subject: string;
     chapter: string;
+    session?: string;
     generatedAt: string;
   };
 }

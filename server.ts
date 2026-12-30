@@ -1,8 +1,19 @@
 import 'dotenv/config';
+import crypto from 'crypto';
+import fs from 'fs';
 import express, { type Request, type Response } from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
+import {
+  DEFAULT_SYLLABUS_SESSION,
+  getMasterSubjectEntry,
+  makeSyllabusOverrideKey,
+  mergeMasterWithCustom,
+  normalizeBoardName,
+  type CustomSyllabusOverride,
+  type CustomSyllabusStore,
+} from './src/data/masterSyllabus.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -153,8 +164,370 @@ function buildMultimodalContents(
   ];
 }
 
+// ============================================================================
+// Live Custom Syllabus Store (data/customSyllabus.json) & Admin Auth Helpers
+// ============================================================================
+
+const DATA_DIR = path.resolve(__dirname, 'data');
+const CUSTOM_SYLLABUS_PATH = path.resolve(DATA_DIR, 'customSyllabus.json');
+const ADMIN_TOKEN_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+const ADMIN_TOKEN_TTL_MS = 1000 * 60 * 60 * 8; // 8 hours
+
+function ensureSafeCustomFilePath(): string {
+  const resolved = path.resolve(CUSTOM_SYLLABUS_PATH);
+  if (!resolved.startsWith(DATA_DIR + path.sep)) {
+    throw new Error('Invalid syllabus storage path.');
+  }
+  return resolved;
+}
+
+function createEmptyCustomStore(): CustomSyllabusStore {
+  return {
+    version: 1,
+    activeSession: DEFAULT_SYLLABUS_SESSION,
+    updatedAt: new Date().toISOString(),
+    overrides: {},
+  };
+}
+
+function readCustomSyllabusStore(): CustomSyllabusStore {
+  try {
+    const filePath = ensureSafeCustomFilePath();
+    if (!fs.existsSync(filePath)) {
+      return createEmptyCustomStore();
+    }
+    const raw = fs.readFileSync(filePath, 'utf-8');
+    const parsed = JSON.parse(raw) as Partial<CustomSyllabusStore>;
+    return {
+      version: typeof parsed.version === 'number' ? parsed.version : 1,
+      activeSession:
+        typeof parsed.activeSession === 'string' && parsed.activeSession.trim()
+          ? parsed.activeSession.trim()
+          : DEFAULT_SYLLABUS_SESSION,
+      updatedAt:
+        typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
+      overrides:
+        parsed.overrides && typeof parsed.overrides === 'object' ? parsed.overrides : {},
+    };
+  } catch (err) {
+    console.warn('[Syllabus] Could not read customSyllabus.json, using default:', err);
+    return createEmptyCustomStore();
+  }
+}
+
+function writeCustomSyllabusStore(store: CustomSyllabusStore): void {
+  const filePath = ensureSafeCustomFilePath();
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  const tempPath = `${filePath}.tmp`;
+  fs.writeFileSync(tempPath, JSON.stringify(store, null, 2), 'utf-8');
+  fs.renameSync(tempPath, filePath);
+}
+
+function getConfiguredAdminPasscode(): string {
+  const configured = (process.env.ADMIN_PASSWORD || '').trim();
+  return configured || '2027';
+}
+
+function constantTimeMatch(input: string, expected: string): boolean {
+  const a = Buffer.from(input, 'utf-8');
+  const b = Buffer.from(expected, 'utf-8');
+  const maxLen = Math.max(a.length, b.length, 1);
+  const aPad = Buffer.alloc(maxLen);
+  const bPad = Buffer.alloc(maxLen);
+  a.copy(aPad);
+  b.copy(bPad);
+  return a.length === b.length && crypto.timingSafeEqual(aPad, bPad);
+}
+
+function issueAdminToken(): string {
+  const payload = Buffer.from(
+    JSON.stringify({ role: 'syllabus_admin', exp: Date.now() + ADMIN_TOKEN_TTL_MS })
+  ).toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', ADMIN_TOKEN_SECRET)
+    .update(payload)
+    .digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+function verifyAdminToken(token: string): boolean {
+  const parts = token.split('.');
+  if (parts.length !== 2) return false;
+  const [payload, sig] = parts;
+  const expectedSig = crypto
+    .createHmac('sha256', ADMIN_TOKEN_SECRET)
+    .update(payload)
+    .digest('base64url');
+  if (!constantTimeMatch(sig, expectedSig)) return false;
+  try {
+    const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf-8')) as {
+      role?: string;
+      exp?: number;
+    };
+    return data.role === 'syllabus_admin' && typeof data.exp === 'number' && data.exp > Date.now();
+  } catch {
+    return false;
+  }
+}
+
+function isAdminAuthorized(req: Request): boolean {
+  const authHeader = String(req.headers.authorization || '').trim();
+  if (authHeader.startsWith('Bearer ')) {
+    const token = authHeader.slice(7).trim();
+    if (token && verifyAdminToken(token)) return true;
+  }
+  const passcodeHeader = String(req.headers['x-admin-passcode'] || '').trim();
+  if (passcodeHeader) {
+    return constantTimeMatch(passcodeHeader, getConfiguredAdminPasscode());
+  }
+  return false;
+}
+
+function requireAdminAuth(req: Request, res: Response): boolean {
+  if (!isAdminAuthorized(req)) {
+    res.status(401).json({
+      error: 'Admin passcode required. Please unlock the Syllabus Updater first.',
+    });
+    return false;
+  }
+  return true;
+}
+
+function resolveActiveSyllabusContext(
+  board: string,
+  classLevel: string,
+  subject: string,
+  chapter?: string
+) {
+  const customStore = readCustomSyllabusStore();
+  const merged = mergeMasterWithCustom(customStore);
+  const normBoard = normalizeBoardName(board);
+  const entry = getMasterSubjectEntry(merged, normBoard, classLevel, subject);
+  const session = entry?.session || customStore.activeSession || DEFAULT_SYLLABUS_SESSION;
+  const deletedTopics = entry?.deletedTopics || [];
+  const chapters = entry?.chapters || [];
+  const bookTitle = entry?.bookTitle || `${normBoard} Official Textbook`;
+
+  return {
+    board: normBoard,
+    classLevel,
+    subject,
+    chapter: (chapter || '').trim(),
+    session,
+    bookTitle,
+    chapters,
+    deletedTopics,
+    isCustom: Boolean(entry?.isCustom),
+  };
+}
+
+function buildStrictSyllabusRules(ctx: ReturnType<typeof resolveActiveSyllabusContext>): string {
+  const deletedList =
+    ctx.deletedTopics.length > 0
+      ? ctx.deletedTopics.map((t) => `"${t}"`).join(', ')
+      : 'None listed (still exclude all legacy/deprecated topics outside current textbook)';
+
+  return [
+    `STRICT ${ctx.session} SYLLABUS LOCK (${ctx.board} · ${ctx.classLevel} · ${ctx.subject} · Book: ${ctx.bookTitle}):`,
+    `- RULE A (100% NCERT / Textbook Boundary): Only test concepts, definitions, formulas, terms, and activities explicitly taught inside the selected ${ctx.session} chapter${ctx.chapter ? ` ("${ctx.chapter}")` : ''}. NEVER pull out-of-syllabus, legacy, or higher-grade concepts.`,
+    `- RULE B (Zero Deleted Topics): STRICTLY FORBID every single topic/chapter in this subject's deletedTopics list: [${deletedList}]. Do not mention, hint at, or generate any question, option, distractor, or note from those deleted topics.`,
+    '- RULE C (Official Exam Blueprint — 50% Competency-Based): Follow the real board exam pattern strictly: 50% Competency-Based Questions (Case-Study/Source-Based passages, Assertion-Reasoning, NCERT Lab/Activity-based, and real-life application questions), 20% standard MCQs, and 30% Short & Long subjective questions with step-by-step board marking scheme answers.',
+  ].join('\n');
+}
+
 app.get('/api/health', (_req: Request, res: Response) => {
   res.json({ status: 'ok', aiReady: Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY') });
+});
+
+app.get('/api/syllabus/custom', (_req: Request, res: Response) => {
+  const store = readCustomSyllabusStore();
+  res.json(store);
+});
+
+app.post('/api/syllabus/verify', (req: Request, res: Response) => {
+  const passcode = String(req.body?.passcode || '').trim();
+  if (!passcode || !constantTimeMatch(passcode, getConfiguredAdminPasscode())) {
+    res.status(401).json({ error: 'Incorrect admin passcode. Please try again.' });
+    return;
+  }
+  const token = issueAdminToken();
+  res.json({
+    ok: true,
+    token,
+    expiresInMs: ADMIN_TOKEN_TTL_MS,
+    usingEnvPassword: Boolean((process.env.ADMIN_PASSWORD || '').trim()),
+  });
+});
+
+app.post('/api/syllabus/auto-convert', async (req: Request, res: Response) => {
+  if (!requireAdminAuth(req, res)) return;
+
+  try {
+    const {
+      board = 'CBSE',
+      classLevel = 'Class 10',
+      subject = 'Science',
+      session = '2027-28',
+      rawText = '',
+      attachment,
+    } = req.body ?? {};
+
+    const cleanBoard = normalizeBoardName(String(board));
+    const cleanClass = String(classLevel || 'Class 10').trim().slice(0, 30);
+    const cleanSubject = String(subject || 'Science').trim().slice(0, 80);
+    const cleanSession = String(session || '2027-28').trim().slice(0, 20) || '2027-28';
+    const cleanText = String(rawText || '').trim().slice(0, 30000);
+
+    if (!cleanText && !attachment?.data) {
+      res.status(400).json({
+        error: 'Paste the syllabus PDF text or chapter list (or attach a PDF/image).',
+      });
+      return;
+    }
+
+    let parsedEntry: {
+      bookTitle?: string;
+      totalMarks?: number;
+      internalMarks?: number;
+      durationMinutes?: number;
+      patternSummary?: string;
+      chapters: string[];
+      deletedTopics: string[];
+    };
+
+    const geminiReady = Boolean(
+      process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY'
+    );
+
+    if (geminiReady) {
+      const prompt = [
+        `You are an official Indian school board curriculum parser for ${cleanBoard} ${cleanClass} ${cleanSubject} (Session ${cleanSession}).`,
+        'Extract EVERY official chapter name cleanly (do NOT omit, merge, or truncate any chapter; preserve exact chapter numbers/titles if given).',
+        'Extract EVERY deleted, rationalized, removed, or omitted topic into deletedTopics (empty array if none mentioned).',
+        'Also extract bookTitle, totalMarks, internalMarks, durationMinutes, and a concise 1-line patternSummary if present in the source text.',
+        cleanText ? `Pasted Syllabus Text:\n"""\n${cleanText}\n"""` : '',
+        attachment?.data ? 'Also read and extract the full chapter list from the attached syllabus PDF/image.' : '',
+      ]
+        .filter(Boolean)
+        .join('\n\n');
+
+      const response = await generateWithFallback({
+        contents: buildMultimodalContents(prompt, attachment),
+        config: {
+          systemInstruction:
+            'Return strictly valid JSON matching the schema. Do not invent fake chapters or truncate lists. Preserve Hindi/Sanskrit Unicode titles verbatim if present.',
+          responseMimeType: 'application/json',
+          responseJsonSchema: {
+            type: 'object',
+            properties: {
+              bookTitle: { type: 'string' },
+              totalMarks: { type: 'integer' },
+              internalMarks: { type: 'integer' },
+              durationMinutes: { type: 'integer' },
+              patternSummary: { type: 'string' },
+              chapters: { type: 'array', items: { type: 'string' } },
+              deletedTopics: { type: 'array', items: { type: 'string' } },
+            },
+            required: ['chapters', 'deletedTopics'],
+          },
+        },
+      });
+
+      const aiParsed = JSON.parse(sanitizeJsonText(response.text)) as Partial<typeof parsedEntry>;
+      parsedEntry = {
+        bookTitle: typeof aiParsed.bookTitle === 'string' ? aiParsed.bookTitle.slice(0, 140) : undefined,
+        totalMarks: typeof aiParsed.totalMarks === 'number' && aiParsed.totalMarks > 0 ? aiParsed.totalMarks : undefined,
+        internalMarks: typeof aiParsed.internalMarks === 'number' && aiParsed.internalMarks >= 0 ? aiParsed.internalMarks : undefined,
+        durationMinutes: typeof aiParsed.durationMinutes === 'number' && aiParsed.durationMinutes > 0 ? aiParsed.durationMinutes : undefined,
+        patternSummary: typeof aiParsed.patternSummary === 'string' ? aiParsed.patternSummary.slice(0, 260) : undefined,
+        chapters: Array.isArray(aiParsed.chapters)
+          ? aiParsed.chapters.map((c) => String(c).trim()).filter(Boolean).slice(0, 80)
+          : [],
+        deletedTopics: Array.isArray(aiParsed.deletedTopics)
+          ? aiParsed.deletedTopics.map((d) => String(d).trim()).filter(Boolean).slice(0, 80)
+          : [],
+      };
+    } else {
+      // Clean line-based deterministic fallback parser if GEMINI_API_KEY is not configured
+      const lines = cleanText
+        .split(/\r?\n/)
+        .map((l) => l.replace(/^[-*•\d.)]+\s*/, '').trim())
+        .filter((l) => l.length >= 2);
+      const deletedIdx = lines.findIndex((l) => /deleted|removed|omitted|rationalized/i.test(l));
+      const chapters = (deletedIdx >= 0 ? lines.slice(0, deletedIdx) : lines).slice(0, 80);
+      const deletedTopics = (deletedIdx >= 0 ? lines.slice(deletedIdx + 1) : []).slice(0, 80);
+      parsedEntry = { chapters, deletedTopics };
+    }
+
+    if (parsedEntry.chapters.length === 0) {
+      res.status(400).json({
+        error: 'No chapters could be detected. Paste a clearer chapter list and try again.',
+      });
+      return;
+    }
+
+    const key = makeSyllabusOverrideKey(cleanBoard, cleanClass, cleanSubject);
+    const store = readCustomSyllabusStore();
+    const override: CustomSyllabusOverride = {
+      key,
+      board: cleanBoard,
+      classLevel: cleanClass,
+      subject: cleanSubject,
+      session: cleanSession,
+      bookTitle: parsedEntry.bookTitle,
+      totalMarks: parsedEntry.totalMarks,
+      internalMarks: parsedEntry.internalMarks,
+      durationMinutes: parsedEntry.durationMinutes,
+      patternSummary: parsedEntry.patternSummary,
+      chapters: parsedEntry.chapters,
+      deletedTopics: parsedEntry.deletedTopics,
+      updatedAt: new Date().toISOString(),
+      sourceNotes: cleanText.slice(0, 300),
+    };
+
+    const nextStore: CustomSyllabusStore = {
+      version: store.version + 1,
+      activeSession: cleanSession,
+      updatedAt: override.updatedAt,
+      overrides: {
+        ...store.overrides,
+        [key]: override,
+      },
+    };
+
+    writeCustomSyllabusStore(nextStore);
+    res.json({ ok: true, override, store: nextStore });
+  } catch (err) {
+    const { status, message } = extractGeminiError(err);
+    res.status(status).json({ error: message });
+  }
+});
+
+app.delete('/api/syllabus/custom', (req: Request, res: Response) => {
+  if (!requireAdminAuth(req, res)) return;
+  try {
+    const key = String(req.body?.key || req.query?.key || '').trim();
+    if (!key) {
+      res.status(400).json({ error: 'Missing override key to revert.' });
+      return;
+    }
+    const store = readCustomSyllabusStore();
+    if (store.overrides[key]) {
+      delete store.overrides[key];
+    }
+    const remainingSessions = Object.values(store.overrides).map((o) => o.session).filter(Boolean);
+    const nextStore: CustomSyllabusStore = {
+      version: store.version + 1,
+      activeSession: remainingSessions[0] || DEFAULT_SYLLABUS_SESSION,
+      updatedAt: new Date().toISOString(),
+      overrides: store.overrides,
+    };
+    writeCustomSyllabusStore(nextStore);
+    res.json({ ok: true, store: nextStore });
+  } catch (err) {
+    console.error('[Syllabus] Delete error:', err);
+    res.status(500).json({ error: 'Could not revert syllabus override.' });
+  }
 });
 
 app.post('/api/generate-questions', async (req: Request, res: Response) => {
@@ -177,26 +550,38 @@ app.post('/api/generate-questions', async (req: Request, res: Response) => {
     const cleanSource = String(sourceText || '').slice(0, 12000).trim();
     const isDemo = mode === 'demo';
     const isMock = mode === 'mock_40' || mode === 'mock_80';
+    const isTopicDrill = mode === 'topic_drill';
 
     if (!cleanChapter && !cleanSource && !attachment?.data) {
       res.status(400).json({ error: 'Provide a topic/chapter, paste notes, or attach an image/PDF.' });
       return;
     }
 
+    const sylCtx = resolveActiveSyllabusContext(
+      String(board || 'CBSE'),
+      String(classLevel || 'Class 10'),
+      String(subject || 'Science'),
+      cleanChapter
+    );
+    const strictRules = buildStrictSyllabusRules(sylCtx);
+
     const paperTargetMarks = mode === 'mock_80' ? 80 : mode === 'mock_40' ? 40 : Number(totalMarks) || 20;
     const blueprintInstructions = isDemo
-      ? 'Generate EXACTLY 3 authentic exam questions: 1 MCQ (1 mark), 1 Assertion-Reasoning (1 mark), and 1 Short Answer (2 marks) with step-by-step marking-scheme answers.'
+      ? 'Generate EXACTLY 3 authentic exam questions following the official competency mix: 1 Case-Study/Competency Assertion-Reasoning (1 mark), 1 Standard MCQ (1 mark), and 1 Short Answer (2 marks) with step-by-step marking-scheme answers.'
       : isMock
-      ? `Generate a realistic, structured ${board} ${classLevel} ${subject} mock question paper targeting ${paperTargetMarks} marks across Sections A, B, C, D, and E (include 1-mark MCQs, Assertion-Reasoning, 2-mark Short Answers, 3-mark Short Answers, 4-mark Case-Study/Passage-based questions, and 5-mark Long Answers). Include at least ${mode === 'mock_80' ? '14' : '10'} varied, rigorous original questions whose marks represent a full board blueprint and sum closely to ${paperTargetMarks} marks (or scale clearly per section).`
-      : `Generate 6 authentic ${board}-style exam questions covering: 2 MCQs (1 mark each), 1 Assertion-Reasoning (1 mark), 1 Case-Study/Passage-based question (4 marks), 1 Short Answer (3 marks), and 1 Long Answer (5 marks). Target difficulty: ${difficulty}.`;
+      ? `Generate a realistic, structured ${sylCtx.board} ${sylCtx.classLevel} ${sylCtx.subject} (${sylCtx.session}) mock question paper targeting ${paperTargetMarks} marks across Sections A, B, C, D, and E. STRICT WEIGHTAGE: 50% Competency-Based Questions (Case-Study/Source-Based passages, Assertion-Reasoning, NCERT Lab/Activity-based, real-life application), 20% standard MCQs, and 30% Short & Long subjective questions (2, 3, and 5 marks) with step-by-step board marking scheme answers. Include at least ${mode === 'mock_80' ? '16' : '12'} varied, rigorous original questions.`
+      : isTopicDrill
+      ? `Generate a 10-question focused board-pattern Topic Drill strictly from "${cleanChapter || sylCtx.subject}" (difficulty: ${difficulty}): 3 Assertion-Reasoning/Activity-Based Competency MCQs (1 mark each), 2 Case-Study/Source-Based MCQs (1 mark each), 2 Standard Concept MCQs (1 mark each), 2 Short Answer subjective questions (2-3 marks each), and 1 Long Answer question (5 marks). That enforces 50% Competency-Based, 20% Standard MCQs, and 30% Subjective!`
+      : `Generate 10 authentic ${sylCtx.board} (${sylCtx.session}) exam questions enforcing the 50-20-30 official blueprint: 3 Competency-Based objective questions (Assertion-Reasoning & NCERT Lab/Activity-based, 1 mark each), 2 Standard MCQs (1 mark each), 2 Case-Study/Source-Based passages (4 marks each), 2 Short Answers (3 marks each), and 1 Long Answer (5 marks). Target difficulty: ${difficulty}.`;
 
     const prompt = [
-      `You are a senior ${board} & competitive exam paper setter for Indian students.`,
-      `Context: ${classLevel} · ${board} · ${subject}${cleanChapter ? ` · Topic/Chapter: ${cleanChapter}` : ''}.`,
+      `You are a senior ${sylCtx.board} & Indian school board paper setter for Session ${sylCtx.session}.`,
+      `Context: ${sylCtx.classLevel} · ${sylCtx.board} · ${sylCtx.subject}${cleanChapter ? ` · Topic/Chapter: ${cleanChapter}` : ''}.`,
+      strictRules,
       blueprintInstructions,
       cleanSource ? `Reference chapter text / student notes:\n"""\n${cleanSource}\n"""` : '',
       attachment?.data ? 'Also analyze the attached note image or PDF document carefully and base questions strictly on its concepts.' : '',
-      'Every question MUST include: accurate board-level wording, explicit marks, difficulty (Easy, Moderate, or Hard), clear topic tag, and a concise step-by-step marking-scheme answer.',
+      'Every question MUST include: accurate board-level wording, explicit marks, difficulty (Easy, Moderate, or Hard), clear topic tag strictly inside the selected chapter, and a concise step-by-step marking-scheme answer.',
       'For MCQs and Assertion-Reasoning questions, provide exactly 4 options and set correctIndex (0-3).',
       'For Case-Study questions, include a realistic 3-4 sentence passage in casePassage.',
       'For non-MCQ questions, leave options as an empty array and correctIndex as -1.',
@@ -208,7 +593,7 @@ app.post('/api/generate-questions', async (req: Request, res: Response) => {
       contents: buildMultimodalContents(prompt, attachment),
       config: {
         systemInstruction:
-          'Return strictly valid JSON matching the requested schema. Do not invent fake syllabus facts. Use clear textbook notation (Unicode symbols like², ³, →, Δ, π, √, θ where helpful).',
+          `You are strictly locked to the ${sylCtx.session} ${sylCtx.board} official syllabus. NEVER ask out-of-syllabus, higher-grade, or deleted/rationalized topics. Always obey the 50% Competency-Based / 20% Standard MCQ / 30% Subjective blueprint. Return strictly valid JSON matching the requested schema. Use clear textbook notation (Unicode symbols like ², ³, →, Δ, π, √, θ where helpful).`,
         responseMimeType: 'application/json',
         responseJsonSchema: {
           type: 'object',
@@ -272,10 +657,11 @@ app.post('/api/generate-questions', async (req: Request, res: Response) => {
     res.json({
       ...parsed,
       meta: {
-        classLevel,
-        board,
-        subject,
+        classLevel: sylCtx.classLevel,
+        board: sylCtx.board,
+        subject: sylCtx.subject,
         chapter: cleanChapter || 'Custom Notes',
+        session: sylCtx.session,
         generatedAt: new Date().toISOString(),
       },
     });
@@ -291,6 +677,7 @@ app.post('/api/generate-cheatsheet', async (req: Request, res: Response) => {
   try {
     const {
       classLevel = 'Class 10',
+      board = 'CBSE',
       subject = 'Science',
       chapter = '',
       sourceText = '',
@@ -305,12 +692,21 @@ app.post('/api/generate-cheatsheet', async (req: Request, res: Response) => {
       return;
     }
 
+    const sylCtx = resolveActiveSyllabusContext(
+      String(board || 'CBSE'),
+      String(classLevel || 'Class 10'),
+      String(subject || 'Science'),
+      cleanChapter
+    );
+    const strictRules = buildStrictSyllabusRules(sylCtx);
+
     const prompt = [
-      `Convert the following study material into a crisp 1-Page Quick Revision Cheat Sheet for a ${classLevel} ${subject} student.`,
+      `Convert the following study material into a crisp 1-Page Quick Revision Cheat Sheet for a ${sylCtx.classLevel} ${sylCtx.board} ${sylCtx.subject} (${sylCtx.session}) student.`,
+      strictRules,
       cleanChapter ? `Chapter / Topic: ${cleanChapter}` : '',
       cleanSource ? `Student Notes:\n"""\n${cleanSource}\n"""` : '',
       attachment?.data ? 'Extract and synthesize key concepts directly from the attached image/PDF page.' : '',
-      'Include crisp exam-ready formulas/rules, key dates or laws/events, core definitions, memorable mnemonics/memory tricks, and common exam traps to avoid.',
+      'Include crisp exam-ready formulas/rules, key dates or laws/events, core definitions, memorable mnemonics/memory tricks, and common exam traps to avoid — strictly excluding all deleted topics listed above.',
     ]
       .filter(Boolean)
       .join('\n\n');
@@ -318,7 +714,7 @@ app.post('/api/generate-cheatsheet', async (req: Request, res: Response) => {
     const response = await generateWithFallback({
       contents: buildMultimodalContents(prompt, attachment),
       config: {
-        systemInstruction: 'Return strictly valid JSON following the schema. Keep bullets concise and scannable for last-minute revision.',
+        systemInstruction: `Stay 100% inside the ${sylCtx.session} ${sylCtx.board} textbook boundary and exclude all deletedTopics. Return strictly valid JSON following the schema.`,
         responseMimeType: 'application/json',
         responseJsonSchema: {
           type: 'object',
@@ -393,7 +789,13 @@ app.post('/api/generate-flashcards', async (req: Request, res: Response) => {
   if (!ensureGeminiConfigured(res)) return;
 
   try {
-    const { classLevel = 'Class 10', subject = 'Science', topic = '', sourceText = '' } = req.body ?? {};
+    const {
+      classLevel = 'Class 10',
+      board = 'CBSE',
+      subject = 'Science',
+      topic = '',
+      sourceText = '',
+    } = req.body ?? {};
     const cleanTopic = String(topic || '').slice(0, 200).trim();
     const cleanSource = String(sourceText || '').slice(0, 8000).trim();
 
@@ -402,11 +804,20 @@ app.post('/api/generate-flashcards', async (req: Request, res: Response) => {
       return;
     }
 
+    const sylCtx = resolveActiveSyllabusContext(
+      String(board || 'CBSE'),
+      String(classLevel || 'Class 10'),
+      String(subject || 'Science'),
+      cleanTopic
+    );
+    const strictRules = buildStrictSyllabusRules(sylCtx);
+
     const prompt = [
-      `Create 8 crisp active-recall flashcards for ${classLevel} ${subject}.`,
+      `Create 8 crisp active-recall flashcards for ${sylCtx.classLevel} ${sylCtx.board} ${sylCtx.subject} (${sylCtx.session}).`,
+      strictRules,
       cleanTopic ? `Topic: ${cleanTopic}` : '',
       cleanSource ? `Notes:\n"""\n${cleanSource}\n"""` : '',
-      'Each card must have a focused question/prompt on the front, a short accurate answer on the back, an optional quick memory hint, and subject/topic label.',
+      'Each card must have a focused question/prompt on the front, a short accurate answer on the back, an optional quick memory hint, and subject/topic label. Include application/activity recall cards.',
     ]
       .filter(Boolean)
       .join('\n\n');
@@ -414,6 +825,7 @@ app.post('/api/generate-flashcards', async (req: Request, res: Response) => {
     const response = await generateWithFallback({
       contents: prompt,
       config: {
+        systemInstruction: `Stay strictly within the ${sylCtx.session} ${sylCtx.board} syllabus and never include any deletedTopics. Return strictly valid JSON.`,
         responseMimeType: 'application/json',
         responseJsonSchema: {
           type: 'object',
@@ -451,12 +863,16 @@ app.post('/api/weak-area-drill', async (req: Request, res: Response) => {
   if (!ensureGeminiConfigured(res)) return;
 
   try {
-    const { missedQuestions = [] } = req.body ?? {};
+    const { missedQuestions = [], board = 'CBSE', classLevel = 'Class 10' } = req.body ?? {};
     const list = Array.isArray(missedQuestions) ? missedQuestions.slice(0, 10) : [];
     if (list.length === 0) {
       res.status(400).json({ error: 'No missed questions provided yet.' });
       return;
     }
+
+    const firstSubject = String(list[0]?.subject || 'Science');
+    const sylCtx = resolveActiveSyllabusContext(String(board), String(classLevel), firstSubject);
+    const strictRules = buildStrictSyllabusRules(sylCtx);
 
     const summary = list
       .map(
@@ -466,13 +882,15 @@ app.post('/api/weak-area-drill', async (req: Request, res: Response) => {
       .join('\n');
 
     const prompt = [
-      'A student got the following exam questions wrong. Create a targeted 5-minute corrective drill with 4 fresh MCQs that test the exact underlying concepts they missed, plus a 1-sentence coaching tip for each.',
+      `A ${sylCtx.board} ${sylCtx.classLevel} student got the following exam questions wrong. Create a targeted 5-minute corrective drill with 4 fresh competency-focused MCQs (include Assertion-Reasoning / application) that test the exact underlying concepts they missed, plus a 1-sentence coaching tip for each.`,
+      strictRules,
       `Missed questions:\n${summary}`,
     ].join('\n\n');
 
     const response = await generateWithFallback({
       contents: prompt,
       config: {
+        systemInstruction: `Stay strictly inside the ${sylCtx.session} ${sylCtx.board} syllabus and never ask from deletedTopics. Return strictly valid JSON.`,
         responseMimeType: 'application/json',
         responseJsonSchema: {
           type: 'object',

@@ -13,7 +13,7 @@ export interface GenerateQuestionsPayload {
   subject: string;
   chapter?: string;
   sourceText?: string;
-  mode?: 'demo' | 'practice' | 'mock_40' | 'mock_80';
+  mode?: 'demo' | 'practice' | 'topic_drill' | 'mock_40' | 'mock_80';
   difficulty?: 'Easy' | 'Moderate' | 'Hard' | 'Mixed';
   totalMarks?: number;
   attachment?: FileAttachment | null;
@@ -21,16 +21,21 @@ export interface GenerateQuestionsPayload {
 
 export interface GenerateCheatSheetPayload {
   classLevel: string;
+  board?: string;
   subject: string;
   chapter?: string;
   sourceText?: string;
   attachment?: FileAttachment | null;
 }
 
-async function postJson<T>(url: string, body: unknown): Promise<T> {
+async function postJson<T>(
+  url: string,
+  body: unknown,
+  extraHeaders?: Record<string, string>
+): Promise<T> {
   const res = await fetch(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...(extraHeaders || {}) },
     body: JSON.stringify(body),
   });
   const data = await res.json().catch(() => ({}));
@@ -69,6 +74,7 @@ export const studyApi = {
 
   generateFlashcards(payload: {
     classLevel: string;
+    board?: string;
     subject: string;
     topic?: string;
     sourceText?: string;
@@ -76,8 +82,12 @@ export const studyApi = {
     return postJson<FlashcardDeck>('/api/generate-flashcards', payload);
   },
 
-  generateWeakAreaDrill(missedQuestions: MissedQuestion[]): Promise<WeakDrill> {
-    return postJson<WeakDrill>('/api/weak-area-drill', { missedQuestions });
+  generateWeakAreaDrill(
+    missedQuestions: MissedQuestion[],
+    board?: string,
+    classLevel?: string
+  ): Promise<WeakDrill> {
+    return postJson<WeakDrill>('/api/weak-area-drill', { missedQuestions, board, classLevel });
   },
 
   gradeHandwriting(payload: {
@@ -104,6 +114,78 @@ export const studyApi = {
     });
   },
 
+  async fetchCustomSyllabus(): Promise<import('../data/masterSyllabus').CustomSyllabusStore> {
+    const res = await fetch('/api/syllabus/custom');
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data?.error || 'Could not load custom syllabus.');
+    }
+    return data as import('../data/masterSyllabus').CustomSyllabusStore;
+  },
+
+  verifySyllabusAdmin(passcode: string): Promise<{
+    ok: boolean;
+    token: string;
+    expiresInMs: number;
+    usingEnvPassword: boolean;
+  }> {
+    return postJson('/api/syllabus/verify', { passcode });
+  },
+
+  autoConvertSyllabus(
+    token: string,
+    payload: {
+      board: string;
+      classLevel: string;
+      subject: string;
+      session: string;
+      rawText: string;
+      attachment?: FileAttachment | null;
+    }
+  ): Promise<{
+    ok: boolean;
+    override: import('../data/masterSyllabus').CustomSyllabusOverride;
+    store: import('../data/masterSyllabus').CustomSyllabusStore;
+  }> {
+    return postJson(
+      '/api/syllabus/auto-convert',
+      {
+        board: payload.board,
+        classLevel: payload.classLevel,
+        subject: payload.subject,
+        session: payload.session,
+        rawText: payload.rawText,
+        attachment: payload.attachment
+          ? {
+              data: payload.attachment.data,
+              mimeType: payload.attachment.mimeType,
+              name: payload.attachment.name,
+            }
+          : undefined,
+      },
+      { Authorization: `Bearer ${token}` }
+    );
+  },
+
+  async deleteCustomSyllabus(
+    token: string,
+    key: string
+  ): Promise<{ ok: boolean; store: import('../data/masterSyllabus').CustomSyllabusStore }> {
+    const res = await fetch('/api/syllabus/custom', {
+      method: 'DELETE',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ key }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data?.error || 'Could not revert syllabus override.');
+    }
+    return data as { ok: boolean; store: import('../data/masterSyllabus').CustomSyllabusStore };
+  },
+
   getProviderEndpoints() {
     return {
       gemini: '/api/generate-questions',
@@ -111,6 +193,8 @@ export const studyApi = {
       flashcards: '/api/generate-flashcards',
       weakCoach: '/api/weak-area-drill',
       gradeHandwriting: '/api/grade-handwriting',
+      customSyllabus: '/api/syllabus/custom',
+      autoConvertSyllabus: '/api/syllabus/auto-convert',
     };
   },
 };

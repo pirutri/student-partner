@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookmarkPlus,
   CheckCircle2,
@@ -9,14 +9,10 @@ import {
   Trash2,
   XCircle,
 } from 'lucide-react';
-import {
-  BOARDS,
-  CLASS_LEVELS,
-  getChaptersForSubject,
-  getSubjectsForClass,
-} from '../data/curriculum';
+import { useMasterSyllabus } from '../hooks/useMasterSyllabus';
 import { fireCelebrationConfetti } from '../hooks/useStudyStore';
 import { studyApi } from '../services/api';
+import { SyllabusBadge } from './SyllabusBadge';
 import type {
   CheatSheet,
   ExamQuestion,
@@ -55,14 +51,32 @@ export function GeneratorView({
   onOpenPro,
   onShowToast,
 }: GeneratorViewProps) {
+  const {
+    boards,
+    classes,
+    activeSession,
+    normalizeBoard,
+    getSubjects,
+    getChapters,
+    getDeletedTopics,
+    getSubjectEntry,
+  } = useMasterSyllabus();
   const [tab, setTab] = useState<'questions' | 'cheatsheet' | 'mock'>(initialTab);
   const [classLevel, setClassLevel] = useState(profile.classLevel);
-  const [board, setBoard] = useState(profile.board);
-  const subjects = useMemo(() => getSubjectsForClass(classLevel), [classLevel]);
+  const [board, setBoard] = useState(() => normalizeBoard(profile.board));
+  const subjects = useMemo(() => getSubjects(board, classLevel), [getSubjects, board, classLevel]);
   const [subject, setSubject] = useState(subjects[0] || 'Science');
+  const activeSubjectEntry = useMemo(
+    () => getSubjectEntry(board, classLevel, subject),
+    [getSubjectEntry, board, classLevel, subject]
+  );
   const chapters = useMemo(
-    () => getChaptersForSubject(classLevel, subject),
-    [classLevel, subject]
+    () => getChapters(board, classLevel, subject),
+    [getChapters, board, classLevel, subject]
+  );
+  const deletedTopics = useMemo(
+    () => getDeletedTopics(board, classLevel, subject),
+    [getDeletedTopics, board, classLevel, subject]
   );
   const [chapter, setChapter] = useState(chapters[0] || '');
   const [customTopic, setCustomTopic] = useState('');
@@ -80,18 +94,38 @@ export function GeneratorView({
   const [revealed, setRevealed] = useState<Record<string, boolean>>({});
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  useEffect(() => {
+    if (subjects.length > 0 && !subjects.includes(subject)) {
+      const nextSubj = subjects[0];
+      setSubject(nextSubj);
+      setChapter(getChapters(board, classLevel, nextSubj)[0] || '');
+    } else if (chapters.length > 0 && !chapters.includes(chapter)) {
+      setChapter(chapters[0]);
+    }
+  }, [subjects, subject, chapters, chapter, board, classLevel, getChapters]);
+
   const handleClassChange = (nextClass: string) => {
     setClassLevel(nextClass);
-    const nextSubjects = getSubjectsForClass(nextClass);
-    const firstSubj = nextSubjects[0] || 'Science';
+    const nextSubjects = getSubjects(board, nextClass);
+    const firstSubj = nextSubjects.includes(subject) ? subject : nextSubjects[0] || 'Science';
     setSubject(firstSubj);
-    const nextChaps = getChaptersForSubject(nextClass, firstSubj);
+    const nextChaps = getChapters(board, nextClass, firstSubj);
+    setChapter(nextChaps[0] || '');
+  };
+
+  const handleBoardChange = (nextBoardRaw: string) => {
+    const nextBoard = normalizeBoard(nextBoardRaw);
+    setBoard(nextBoard);
+    const nextSubjects = getSubjects(nextBoard, classLevel);
+    const firstSubj = nextSubjects.includes(subject) ? subject : nextSubjects[0] || 'Science';
+    setSubject(firstSubj);
+    const nextChaps = getChapters(nextBoard, classLevel, firstSubj);
     setChapter(nextChaps[0] || '');
   };
 
   const handleSubjectChange = (nextSubject: string) => {
     setSubject(nextSubject);
-    const nextChaps = getChaptersForSubject(classLevel, nextSubject);
+    const nextChaps = getChapters(board, classLevel, nextSubject);
     setChapter(nextChaps[0] || '');
   };
 
@@ -147,6 +181,7 @@ export function GeneratorView({
       if (tab === 'cheatsheet') {
         const res = await studyApi.generateCheatSheet({
           classLevel,
+          board,
           subject,
           chapter: activeTopic,
           sourceText,
@@ -253,11 +288,17 @@ export function GeneratorView({
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-24 md:pb-12 space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 no-print">
         <div>
+          <div className="mb-1.5">
+            <SyllabusBadge
+              session={activeSubjectEntry?.session || activeSession}
+              isCustom={Boolean(activeSubjectEntry?.isCustom)}
+            />
+          </div>
           <h1 className="font-display font-extrabold text-3xl tracking-tight text-slate-900 dark:text-white">
             AI Study & Exam Generator
           </h1>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            Select a chapter, paste notes, or upload a note photo / PDF page.
+            50% Competency-Based · 20% MCQs · 30% Subjective — locked strictly to your chapter.
           </p>
         </div>
 
@@ -295,7 +336,7 @@ export function GeneratorView({
               onChange={(e) => handleClassChange(e.target.value)}
               className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2.5 text-sm text-slate-900 dark:text-white min-h-[42px]"
             >
-              {CLASS_LEVELS.map((c) => (
+              {classes.map((c) => (
                 <option key={c} value={c}>
                   {c}
                 </option>
@@ -308,10 +349,10 @@ export function GeneratorView({
             </label>
             <select
               value={board}
-              onChange={(e) => setBoard(e.target.value)}
+              onChange={(e) => handleBoardChange(e.target.value)}
               className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2.5 text-sm text-slate-900 dark:text-white min-h-[42px]"
             >
-              {BOARDS.map((b) => (
+              {boards.map((b) => (
                 <option key={b} value={b}>
                   {b}
                 </option>
@@ -398,6 +439,25 @@ export function GeneratorView({
             />
           </div>
         </div>
+
+        {activeSubjectEntry && (
+          <div className="rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 px-4 py-3 text-xs text-slate-600 dark:text-slate-400 space-y-1">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-semibold text-slate-800 dark:text-slate-200">
+                {activeSubjectEntry.bookTitle || `${board} ${subject}`} · {chapters.length} Official Chapters
+              </span>
+              <span className="font-mono text-[11px] text-indigo-600 dark:text-indigo-400">
+                {activeSubjectEntry.competencyRatio}
+              </span>
+            </div>
+            {deletedTopics.length > 0 && (
+              <p className="text-[11px] text-rose-700 dark:text-rose-400">
+                Blocked deleted topics ({deletedTopics.length}): {deletedTopics.slice(0, 4).join(', ')}
+                {deletedTopics.length > 4 ? ` +${deletedTopics.length - 4} more` : ''}
+              </p>
+            )}
+          </div>
+        )}
 
         <div>
           <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { DashboardView } from './components/DashboardView';
 import { GeneratorView } from './components/GeneratorView';
 import { LandingPage } from './components/LandingPage';
@@ -7,19 +7,47 @@ import { InAppBrowserBanner } from './components/InAppBrowserBanner';
 import { OfflineBanner } from './components/PWAInstallButton';
 import { PracticeView } from './components/PracticeView';
 import { SamplePapersView } from './components/SamplePapersView';
+import { SyllabusUpdaterView } from './components/SyllabusUpdaterView';
 import { TopNav, WorkspaceQuickBar } from './components/TopNav';
 import { VaultView } from './components/VaultView';
+import { MasterSyllabusProvider } from './hooks/useMasterSyllabus';
 import { useStudyStore } from './hooks/useStudyStore';
 import type { AppView } from './types/study';
 
-export default function App() {
+function getInitialView(): AppView {
+  if (typeof window !== 'undefined' && window.location.pathname === '/syllabus-updater') {
+    return 'syllabus-updater';
+  }
+  return 'landing';
+}
+
+function AppShell() {
   const store = useStudyStore();
-  const [view, setView] = useState<AppView>('landing');
+  const [view, setView] = useState<AppView>(getInitialView);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [showProModal, setShowProModal] = useState(false);
 
+  useEffect(() => {
+    const handlePopState = () => {
+      if (window.location.pathname === '/syllabus-updater') {
+        setView('syllabus-updater');
+      } else {
+        setView((prev) => (prev === 'syllabus-updater' ? 'dashboard' : prev));
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
   const navigate = (next: AppView) => {
     setView(next);
+    if (next === 'syllabus-updater') {
+      if (window.location.pathname !== '/syllabus-updater') {
+        window.history.pushState({}, '', '/syllabus-updater');
+      }
+    } else if (window.location.pathname === '/syllabus-updater') {
+      window.history.pushState({}, '', '/');
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -33,7 +61,7 @@ export default function App() {
         onOpenAuth={() => setShowAuthModal(true)}
       />
 
-      {view !== 'landing' && (
+      {view !== 'landing' && view !== 'syllabus-updater' && (
         <WorkspaceQuickBar
           xp={store.profile.xp}
           streakDays={store.profile.streakDays}
@@ -127,6 +155,13 @@ export default function App() {
             onOpenPro={() => setShowProModal(true)}
           />
         )}
+
+        {view === 'syllabus-updater' && (
+          <SyllabusUpdaterView
+            onBack={() => navigate('dashboard')}
+            onShowToast={store.showToast}
+          />
+        )}
       </main>
 
       {showAuthModal && (
@@ -158,5 +193,13 @@ export default function App() {
 
       <OfflineBanner />
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <MasterSyllabusProvider>
+      <AppShell />
+    </MasterSyllabusProvider>
   );
 }

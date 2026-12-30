@@ -14,7 +14,9 @@ import { DEMO_TOPICS, FAQ_ITEMS } from '../data/curriculum';
 import { studyApi } from '../services/api';
 import { fireCelebrationConfetti } from '../hooks/useStudyStore';
 import type { AppView, ExamQuestion, GeneratedPaper, MissedQuestion } from '../types/study';
+import { useMasterSyllabus } from '../hooks/useMasterSyllabus';
 import { PWAInstallButton } from './PWAInstallButton';
+import { SyllabusBadge } from './SyllabusBadge';
 
 const HERO_IMG = '/src/assets/images/hero_student_study_1798575106096.jpg';
 const BLUEPRINT_IMG = '/src/assets/images/feature_exam_blueprint_1798575106995.jpg';
@@ -42,6 +44,7 @@ export function LandingPage({
   onRecordQuestionAttempt,
   onShowToast,
 }: LandingPageProps) {
+  const { activeSession } = useMasterSyllabus();
   const [selectedTopic, setSelectedTopic] = useState(DEMO_TOPICS[0]);
   const [customParagraph, setCustomParagraph] = useState(DEMO_TOPICS[0].snippet);
   const [demoLoading, setDemoLoading] = useState(false);
@@ -108,9 +111,12 @@ export function LandingPage({
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-14 lg:pt-16 lg:pb-20">
         <div className="grid lg:grid-cols-12 gap-10 lg:gap-12 items-stretch">
           <div className="lg:col-span-6 flex flex-col justify-center">
-            <p className="text-sm font-medium text-indigo-600 dark:text-indigo-400">
-              Classes 6–12 · CBSE, ICSE, State Boards & Competitive Prep
-            </p>
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="text-sm font-medium text-indigo-600 dark:text-indigo-400">
+                Classes 6–12 · CBSE, ICSE & Bihar Board (BSEB)
+              </p>
+              <SyllabusBadge session={activeSession} />
+            </div>
             <h1
               className="mt-4 font-display font-extrabold tracking-tight text-slate-900 dark:text-white leading-[1.08]"
               style={{ fontSize: 'clamp(2.25rem, 4.2vw, 3.65rem)', textWrap: 'balance' }}
@@ -247,9 +253,12 @@ export function LandingPage({
             />
 
             <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                {selectedTopic.classLevel} · {selectedTopic.subject} · CBSE Blueprint
-              </p>
+              <div className="flex flex-wrap items-center gap-3">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {selectedTopic.classLevel} · {selectedTopic.subject} · CBSE Blueprint
+                </p>
+                <SyllabusBadge session={activeSession} />
+              </div>
               <button
                 type="button"
                 disabled={demoLoading || !customParagraph.trim()}
@@ -596,6 +605,13 @@ export function LandingPage({
               className="text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer"
             >
               Sign In
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('syllabus-updater')}
+              className="text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 cursor-pointer"
+            >
+              Syllabus Admin
             </button>
             <button
               type="button"

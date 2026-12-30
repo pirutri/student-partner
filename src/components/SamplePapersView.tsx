@@ -18,15 +18,12 @@ import {
   type OfficialPaper,
   type OfficialQuestion,
 } from '../data/officialPapers';
-import {
-  SYLLABUS_2026,
-  SYLLABUS_BOARDS,
-  type SubjectBlueprint,
-} from '../data/syllabus2026';
+import { useMasterSyllabus } from '../hooks/useMasterSyllabus';
 import type { MissedQuestion, QuestionType, VaultItem } from '../types/study';
 import { CBTExamSimulator } from './CBTExamSimulator';
 import { HandwritingGrader } from './HandwritingGrader';
 import { PrintableBoardPaper } from './PrintableBoardPaper';
+import { SyllabusBadge } from './SyllabusBadge';
 
 interface SamplePapersViewProps {
   onSaveToVault: (item: Omit<VaultItem, 'id' | 'createdAt'>) => void;
@@ -72,28 +69,36 @@ export function SamplePapersView({
   const [pickedOptions, setPickedOptions] = useState<Record<number, string>>({});
   const [showAllAnswers, setShowAllAnswers] = useState(false);
 
-  // Syllabus filter state
-  const [sylBoard, setSylBoard] = useState<string>(SYLLABUS_BOARDS[0] || 'CBSE');
+  // Master syllabus (2026-27 + live overrides from /syllabus-updater)
+  const {
+    syllabus,
+    boards: syllabusBoards,
+    activeSession,
+    getSubjectEntry,
+  } = useMasterSyllabus();
+
+  const [sylBoard, setSylBoard] = useState<string>(syllabusBoards[0] || 'CBSE');
   const availableClasses = useMemo(
-    () => SYLLABUS_2026.filter((s) => s.board === sylBoard).map((s) => s.classLevel),
-    [sylBoard]
+    () => syllabus.filter((s) => s.board === sylBoard).map((s) => s.classLevel),
+    [syllabus, sylBoard]
   );
   const [sylClass, setSylClass] = useState<string>('Class 10');
   const activeSyllabus = useMemo(
     () =>
-      SYLLABUS_2026.find((s) => s.board === sylBoard && s.classLevel === sylClass) ||
-      SYLLABUS_2026.find((s) => s.board === sylBoard) ||
-      SYLLABUS_2026[0],
-    [sylBoard, sylClass]
+      syllabus.find((s) => s.board === sylBoard && s.classLevel === sylClass) ||
+      syllabus.find((s) => s.board === sylBoard) ||
+      syllabus[0],
+    [syllabus, sylBoard, sylClass]
   );
   const [sylSubject, setSylSubject] = useState<string>(
     activeSyllabus?.subjects[0]?.subject || 'Science'
   );
-  const activeSubjectBlueprint: SubjectBlueprint | undefined = useMemo(
+  const activeSubjectBlueprint = useMemo(
     () =>
-      activeSyllabus?.subjects.find((sub) => sub.subject === sylSubject) ||
-      activeSyllabus?.subjects[0],
-    [activeSyllabus, sylSubject]
+      (activeSyllabus
+        ? getSubjectEntry(activeSyllabus.board, activeSyllabus.classLevel, sylSubject)
+        : undefined) || activeSyllabus?.subjects[0],
+    [activeSyllabus, getSubjectEntry, sylSubject]
   );
 
   const boards = useMemo(() => ['All', ...OFFICIAL_BOARDS], []);
@@ -376,12 +381,18 @@ export function SamplePapersView({
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-24 md:pb-12 space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="font-display font-extrabold text-3xl tracking-tight text-slate-900 dark:text-white">
-            Sample Paper Hub (2026–27)
-          </h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="font-display font-extrabold text-3xl tracking-tight text-slate-900 dark:text-white">
+              Sample Paper Hub ({activeSession})
+            </h1>
+            <SyllabusBadge
+              session={activeSubjectBlueprint?.session || activeSession}
+              isCustom={Boolean(activeSubjectBlueprint?.isCustom)}
+            />
+          </div>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            10 complete blueprint-accurate board papers plus official 2026–27 chapter syllabi for
-            CBSE, ICSE & State Boards.
+            10 complete blueprint-accurate board papers plus official {activeSession} chapter
+            syllabi for Classes 6–12 across CBSE, ICSE & Bihar Board (BSEB).
           </p>
         </div>
 
@@ -408,7 +419,7 @@ export function SamplePapersView({
             }`}
           >
             <BookOpen className="w-4 h-4" />
-            <span>2026–27 Syllabus & Blueprints</span>
+            <span>{activeSession} Syllabus & Blueprints</span>
           </button>
         </div>
       </div>
@@ -518,19 +529,19 @@ export function SamplePapersView({
               onChange={(e) => {
                 const nextBoard = e.target.value;
                 setSylBoard(nextBoard);
-                const nextClasses = SYLLABUS_2026.filter((s) => s.board === nextBoard).map(
-                  (s) => s.classLevel
-                );
+                const nextClasses = syllabus
+                  .filter((s) => s.board === nextBoard)
+                  .map((s) => s.classLevel);
                 const nextClass = nextClasses.includes('Class 10') ? 'Class 10' : nextClasses[0];
                 setSylClass(nextClass);
-                const entry = SYLLABUS_2026.find(
+                const entry = syllabus.find(
                   (s) => s.board === nextBoard && s.classLevel === nextClass
                 );
                 if (entry?.subjects[0]) setSylSubject(entry.subjects[0].subject);
               }}
               className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-sm text-slate-800 dark:text-slate-100 min-h-[40px]"
             >
-              {SYLLABUS_BOARDS.map((b) => (
+              {syllabusBoards.map((b) => (
                 <option key={b} value={b}>
                   {b}
                 </option>
@@ -543,7 +554,7 @@ export function SamplePapersView({
               onChange={(e) => {
                 const nextClass = e.target.value;
                 setSylClass(nextClass);
-                const entry = SYLLABUS_2026.find(
+                const entry = syllabus.find(
                   (s) => s.board === sylBoard && s.classLevel === nextClass
                 );
                 if (entry?.subjects[0]) setSylSubject(entry.subjects[0].subject);
@@ -575,24 +586,42 @@ export function SamplePapersView({
             </div>
           </div>
 
-          {activeSubjectBlueprint && (
+          {activeSubjectBlueprint && activeSyllabus && (
             <div className="grid lg:grid-cols-12 gap-6 items-start">
               <div className="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-4">
                 <div>
-                  <p className="text-xs font-semibold text-indigo-600 dark:text-indigo-400">
-                    {activeSyllabus.board} · {activeSyllabus.classLevel} · Session 2026–27
-                  </p>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+                      {activeSyllabus.board} · {activeSyllabus.classLevel} · Session{' '}
+                      {activeSubjectBlueprint.session || activeSession}
+                    </p>
+                    <SyllabusBadge
+                      session={activeSubjectBlueprint.session || activeSession}
+                      isCustom={Boolean(activeSubjectBlueprint.isCustom)}
+                    />
+                  </div>
                   <h2 className="mt-1 font-display font-bold text-2xl text-slate-900 dark:text-white">
                     {activeSubjectBlueprint.subject} Official Blueprint
                   </h2>
-                  <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+                  {activeSubjectBlueprint.bookTitle && (
+                    <p className="mt-1 text-xs font-medium text-slate-500 dark:text-slate-400">
+                      Prescribed Book: {activeSubjectBlueprint.bookTitle}
+                    </p>
+                  )}
+                  <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-400">
                     {activeSubjectBlueprint.patternSummary}
                   </p>
                   <p className="mt-2 text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
                     Theory: {activeSubjectBlueprint.totalMarks} marks · Internal/Practical:{' '}
                     {activeSubjectBlueprint.internalMarks} marks · Duration:{' '}
-                    {activeSubjectBlueprint.durationMinutes} min
+                    {activeSubjectBlueprint.durationMinutes} min · Competency:{' '}
+                    {activeSubjectBlueprint.competencyRatio}
                   </p>
+                  {activeSubjectBlueprint.levels && activeSubjectBlueprint.levels.length > 0 && (
+                    <p className="mt-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300">
+                      Tracks Supported: {activeSubjectBlueprint.levels.join(' & ')}
+                    </p>
+                  )}
                 </div>
 
                 <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
@@ -628,12 +657,31 @@ export function SamplePapersView({
                     </tbody>
                   </table>
                 </div>
+
+                {activeSubjectBlueprint.deletedTopics.length > 0 && (
+                  <div className="rounded-xl border border-rose-200/80 dark:border-rose-900/60 bg-rose-50/70 dark:bg-rose-950/25 p-4">
+                    <p className="text-xs font-semibold text-rose-800 dark:text-rose-300">
+                      Excluded / Deleted Topics (Blocked in AI Generation)
+                    </p>
+                    <p className="mt-1.5 text-xs text-rose-700/90 dark:text-rose-300/85 leading-relaxed">
+                      {activeSubjectBlueprint.deletedTopics.join(' · ')}
+                    </p>
+                  </div>
+                )}
               </div>
 
               <div className="lg:col-span-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6">
-                <h3 className="font-display font-bold text-lg text-slate-900 dark:text-white">
-                  2026–27 Chapters ({activeSubjectBlueprint.chapters.length})
-                </h3>
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-display font-bold text-lg text-slate-900 dark:text-white">
+                    {activeSubjectBlueprint.session || activeSession} Chapters (
+                    {activeSubjectBlueprint.chapters.length})
+                  </h3>
+                  {activeSubjectBlueprint.isCustom && (
+                    <span className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400">
+                      Custom Update
+                    </span>
+                  )}
+                </div>
                 <ul className="mt-4 divide-y divide-slate-100 dark:divide-slate-800 text-sm">
                   {activeSubjectBlueprint.chapters.map((ch, idx) => (
                     <li key={ch} className="py-2.5 flex items-start gap-3">
