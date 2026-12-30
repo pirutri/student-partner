@@ -360,7 +360,82 @@ const ai = new GoogleGenAI({
 });
 
 const MODEL = 'gemini-3.5-flash-lite';
+const FALLBACK_MODELS = [MODEL, 'gemini-2.5-flash', 'gemini-2.0-flash'];
+const BUSY_ERROR_MESSAGE =
+  'AI servers are busy right now—please tap Generate again in 5 seconds!';
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function getErrorText(err: unknown): string {
+  if (!err) return '';
+  if (err instanceof Error) return `${err.name} ${err.message}`;
+  try {
+    return JSON.stringify(err);
+  } catch {
+    return String(err);
+  }
+}
+
+function isAuthError(err: unknown): boolean {
+  const msg = getErrorText(err);
+  return (
+    msg.includes('API_KEY_INVALID') ||
+    msg.includes('PERMISSION_DENIED') ||
+    /\b403\b/.test(msg)
+  );
+}
+
+function isTransientOverloadError(err: unknown): boolean {
+  const msg = getErrorText(err).toLowerCase();
+  const status = (err as { status?: number; code?: number })?.status;
+  return (
+    status === 503 ||
+    status === 429 ||
+    /\b503\b/.test(msg) ||
+    /\b429\b/.test(msg) ||
+    msg.includes('unavailable') ||
+    msg.includes('resource_exhausted') ||
+    msg.includes('high demand') ||
+    msg.includes('overloaded')
+  );
+}
+
+async function generateWithFallback(
+  params: Omit<Parameters<typeof ai.models.generateContent>[0], 'model'>
+) {
+  let lastErr: unknown;
+
+  for (let i = 0; i < FALLBACK_MODELS.length; i++) {
+    const model = FALLBACK_MODELS[i];
+    const maxAttempts = i === 0 ? 2 : 1; // retry primary once after 1.5s on 503/429
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        return await ai.models.generateContent({
+          ...params,
+          model,
+        });
+      } catch (err) {
+        lastErr = err;
+        if (isAuthError(err)) {
+          throw err;
+        }
+        const transient = isTransientOverloadError(err);
+        if (attempt < maxAttempts && transient) {
+          console.warn(`[Gemini] ${model} overloaded (attempt ${attempt}). Retrying in 1.5s...`);
+          await sleep(1500);
+          continue;
+        }
+        console.warn(`[Gemini] ${model} failed; trying next fallback model if available.`);
+        break;
+      }
+    }
+  }
+
+  throw lastErr;
+}
 
 function ensureGeminiConfigured(res: Response): boolean {
   if (!process.env.GEMINI_API_KEY || process.env.GEMINI_API_KEY === 'MY_GEMINI_API_KEY') {
@@ -373,22 +448,21 @@ function ensureGeminiConfigured(res: Response): boolean {
 }
 
 function extractGeminiError(err: unknown): { status: number; message: string } {
-  const msg = err instanceof Error ? err.message : String(err);
-  if (msg.includes('API_KEY_INVALID') || msg.includes('PERMISSION_DENIED') || msg.includes('403')) {
+  if (isAuthError(err)) {
     return {
       status: 403,
       message: 'Please check your GEMINI_API_KEY in the Settings > Secrets panel.',
     };
   }
-  if (msg.includes('RESOURCE_EXHAUSTED') || msg.includes('429')) {
+  if (isTransientOverloadError(err)) {
     return {
-      status: 429,
-      message: 'API rate limit reached. Please wait a moment and try again.',
+      status: 503,
+      message: BUSY_ERROR_MESSAGE,
     };
   }
   return {
-    status: 500,
-    message: msg || 'Failed to generate content. Please try again.',
+    status: 503,
+    message: BUSY_ERROR_MESSAGE,
   };
 }
 
@@ -472,8 +546,7 @@ app.post('/api/generate-questions', async (req: Request, res: Response) => {
       .filter(Boolean)
       .join('\n\n');
 
-    const response = await ai.models.generateContent({
-      model: MODEL,
+    const response = await generateWithFallback({
       contents: buildMultimodalContents(prompt, attachment),
       config: {
         systemInstruction:
@@ -584,8 +657,7 @@ app.post('/api/generate-cheatsheet', async (req: Request, res: Response) => {
       .filter(Boolean)
       .join('\n\n');
 
-    const response = await ai.models.generateContent({
-      model: MODEL,
+    const response = await generateWithFallback({
       contents: buildMultimodalContents(prompt, attachment),
       config: {
         systemInstruction: 'Return strictly valid JSON following the schema. Keep bullets concise and scannable for last-minute revision.',
@@ -681,8 +753,7 @@ app.post('/api/generate-flashcards', async (req: Request, res: Response) => {
       .filter(Boolean)
       .join('\n\n');
 
-    const response = await ai.models.generateContent({
-      model: MODEL,
+    const response = await generateWithFallback({
       contents: prompt,
       config: {
         responseMimeType: 'application/json',
@@ -741,8 +812,7 @@ app.post('/api/weak-area-drill', async (req: Request, res: Response) => {
       `Missed questions:\n${summary}`,
     ].join('\n\n');
 
-    const response = await ai.models.generateContent({
-      model: MODEL,
+    const response = await generateWithFallback({
       contents: prompt,
       config: {
         responseMimeType: 'application/json',
@@ -828,8 +898,7 @@ app.post('/api/grade-handwriting', async (req: Request, res: Response) => {
       .filter(Boolean)
       .join('\n\n');
 
-    const response = await ai.models.generateContent({
-      model: MODEL,
+    const response = await generateWithFallback({
       contents: buildMultimodalContents(prompt, attachment),
       config: {
         systemInstruction:
