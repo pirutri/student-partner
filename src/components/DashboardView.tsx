@@ -21,6 +21,7 @@ import { PWAInstallButton } from './PWAInstallButton';
 
 interface DashboardViewProps {
   profile: StudentProfile;
+  accuracy: number;
   missedCount: number;
   missedQuestions: MissedQuestion[];
   vaultCount: number;
@@ -34,12 +35,13 @@ interface DashboardViewProps {
 
 const TIMER_PRESETS = [
   { label: '25m Focus', seconds: 25 * 60, xp: 40 },
-  { label: '15m Sprint', seconds: 15 * 60, xp: 25 },
-  { label: '5m Break', seconds: 5 * 60, xp: 10 },
+  { label: '15m Sprint', seconds: 15 * 60, xp: 40 },
+  { label: '5m Break', seconds: 5 * 60, xp: 0 },
 ];
 
 export function DashboardView({
   profile,
+  accuracy,
   missedCount,
   vaultCount,
   remainingFreeGenerations,
@@ -60,10 +62,15 @@ export function DashboardView({
         if (prev <= 1) {
           window.clearInterval(id);
           setRunning(false);
-          onPomodoroComplete();
-          fireCelebrationConfetti();
-          onShowToast(`Focus session complete! +${TIMER_PRESETS[presetIdx].xp} XP`);
-          return TIMER_PRESETS[presetIdx].seconds;
+          const preset = TIMER_PRESETS[presetIdx];
+          if (preset.xp > 0) {
+            onPomodoroComplete();
+            fireCelebrationConfetti();
+            onShowToast(`Focus session complete! +${preset.xp} XP`);
+          } else {
+            onShowToast('Break complete! Ready for the next focus sprint.');
+          }
+          return preset.seconds;
         }
         return prev - 1;
       });
@@ -75,11 +82,6 @@ export function DashboardView({
   const secs = String(secondsLeft % 60).padStart(2, '0');
   const progressPct =
     ((TIMER_PRESETS[presetIdx].seconds - secondsLeft) / TIMER_PRESETS[presetIdx].seconds) * 100;
-
-  const accuracy =
-    profile.questionsAnswered > 0
-      ? Math.round((profile.correctAnswers / profile.questionsAnswered) * 100)
-      : 0;
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-24 md:pb-12 space-y-8">
@@ -331,7 +333,7 @@ export function DashboardView({
                 Focus Timer
               </h3>
               <span className="text-xs font-mono tabular-nums text-emerald-600 dark:text-emerald-400 font-semibold">
-                +{TIMER_PRESETS[presetIdx].xp} XP
+                {TIMER_PRESETS[presetIdx].xp > 0 ? `+${TIMER_PRESETS[presetIdx].xp} XP` : 'Break'}
               </span>
             </div>
 

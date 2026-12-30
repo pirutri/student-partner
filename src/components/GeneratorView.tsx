@@ -33,12 +33,10 @@ interface GeneratorViewProps {
   remainingFreeGenerations: number;
   canGenerate: () => boolean;
   onConsumeGeneration: () => void;
-  onAwardActivity: (opts: {
-    xpDelta: number;
-    answeredDelta?: number;
-    correctDelta?: number;
+  onRecordQuestionAttempt: (opts: {
+    isCorrect: boolean;
+    missed?: Omit<MissedQuestion, 'missedAt' | 'attempts'>;
   }) => void;
-  onRecordMissed: (entry: Omit<MissedQuestion, 'missedAt' | 'attempts'>) => void;
   onSaveToVault: (item: Omit<VaultItem, 'id' | 'createdAt'>) => void;
   onOpenPro: () => void;
   onShowToast: (msg: string) => void;
@@ -50,8 +48,7 @@ export function GeneratorView({
   remainingFreeGenerations,
   canGenerate,
   onConsumeGeneration,
-  onAwardActivity,
-  onRecordMissed,
+  onRecordQuestionAttempt,
   onSaveToVault,
   onOpenPro,
   onShowToast,
@@ -156,8 +153,7 @@ export function GeneratorView({
         setCheatSheet(res);
         setPaper(null);
         onConsumeGeneration();
-        onAwardActivity({ xpDelta: 20 });
-        onShowToast('Cheat sheet ready! (+20 XP)');
+        onShowToast('Cheat sheet ready!');
       } else {
         const res = await studyApi.generateQuestions({
           classLevel,
@@ -173,11 +169,10 @@ export function GeneratorView({
         setPaper(res);
         setCheatSheet(null);
         onConsumeGeneration();
-        onAwardActivity({ xpDelta: tab === 'mock' ? 45 : 25 });
         onShowToast(
           tab === 'mock'
-            ? `${mockMarks}-mark mock paper generated! (+45 XP)`
-            : 'Blueprint question set generated! (+25 XP)'
+            ? `${mockMarks}-mark mock paper generated!`
+            : 'Blueprint question set generated!'
         );
       }
     } catch (err) {
@@ -194,20 +189,25 @@ export function GeneratorView({
     setAnswers(nextAnswers);
     setRevealed((r) => ({ ...r, [q.id]: true }));
 
-    onAwardActivity({
-      xpDelta: isCorrect ? 15 : 5,
-      answeredDelta: 1,
-      correctDelta: isCorrect ? 1 : 0,
+    onRecordQuestionAttempt({
+      isCorrect,
+      missed: isCorrect
+        ? undefined
+        : {
+            id: q.id,
+            subject,
+            topic: q.topic || chapter || 'General',
+            question: q.question,
+            correctAnswer: q.options[q.correctIndex] || q.answer,
+            options: q.options,
+            correctIndex: q.correctIndex,
+            explanation: q.answer,
+          },
     });
-
-    if (!isCorrect) {
-      onRecordMissed({
-        id: q.id,
-        subject,
-        topic: q.topic || chapter || 'General',
-        question: q.question,
-        correctAnswer: q.options[q.correctIndex] || q.answer,
-      });
+    if (isCorrect) {
+      onShowToast('Correct! +10 XP');
+    } else {
+      onShowToast('Saved to Weak Spots in Study Vault');
     }
 
     if (paper) {

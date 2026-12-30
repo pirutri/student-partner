@@ -1,39 +1,43 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import confetti from 'canvas-confetti';
-import type {
-  MissedQuestion,
-  StudentProfile,
-  VaultItem,
-} from '../types/study';
+import type { StudentProfile, VaultItem } from '../types/study';
+import {
+  getLocalDateKey,
+  useStudentProgress,
+  type MissedQuestionInput,
+} from './useStudentProgress';
 
 const STORAGE_KEYS = {
-  profile: 'sp_profile_v1',
+  account: 'sp_profile_v1',
   vault: 'sp_vault_v1',
-  missed: 'sp_missed_v1',
   dark: 'sp_dark_mode_v1',
 };
 
-const TODAY = () => new Date().toISOString().slice(0, 10);
+const TODAY = () => getLocalDateKey();
 
-const DEFAULT_PROFILE: StudentProfile = {
+interface AccountPrefs {
+  name: string;
+  email: string;
+  classLevel: string;
+  board: string;
+  isSignedIn: boolean;
+  isPro: boolean;
+  proPlan?: 'monthly' | 'annual';
+  streakFreezesLeft: number;
+  dailyGenerationsUsed: number;
+  dailyGenerationsDate: string;
+}
+
+const DEFAULT_ACCOUNT: AccountPrefs = {
   name: 'Guest Scholar',
   email: '',
   classLevel: 'Class 10',
   board: 'CBSE',
   isSignedIn: false,
   isPro: false,
-  xp: 120,
-  streakDays: 3,
   streakFreezesLeft: 0,
-  lastStudyDate: TODAY(),
-  questionsAnswered: 12,
-  correctAnswers: 10,
-  rapidFireBest: 0,
-  pomodorosCompleted: 0,
   dailyGenerationsUsed: 0,
   dailyGenerationsDate: TODAY(),
-  unlockedBadges: ['first_spark'],
-  studyDaysHistory: [TODAY()],
 };
 
 const STARTER_VAULT: VaultItem[] = [
@@ -77,21 +81,42 @@ export function fireCelebrationConfetti() {
 export const FREE_DAILY_GENERATIONS = 5;
 
 export function useStudyStore() {
-  const [profile, setProfile] = useState<StudentProfile>(() => {
-    const saved = loadJson<StudentProfile>(STORAGE_KEYS.profile, DEFAULT_PROFILE);
+  const {
+    progress,
+    accuracy,
+    recordQuestionAttempt,
+    recordFocusSessionComplete,
+    recordRapidFireScore,
+    recordWeakSpot,
+    removeWeakSpot,
+    unlockBadge,
+  } = useStudentProgress();
+
+  const [account, setAccount] = useState<AccountPrefs>(() => {
+    const saved = loadJson<Partial<AccountPrefs>>(STORAGE_KEYS.account, DEFAULT_ACCOUNT);
     const today = TODAY();
-    if (saved.dailyGenerationsDate !== today) {
-      return { ...saved, dailyGenerationsDate: today, dailyGenerationsUsed: 0 };
-    }
-    return saved;
+    const merged: AccountPrefs = {
+      name: typeof saved.name === 'string' ? saved.name : DEFAULT_ACCOUNT.name,
+      email: typeof saved.email === 'string' ? saved.email : DEFAULT_ACCOUNT.email,
+      classLevel:
+        typeof saved.classLevel === 'string' ? saved.classLevel : DEFAULT_ACCOUNT.classLevel,
+      board: typeof saved.board === 'string' ? saved.board : DEFAULT_ACCOUNT.board,
+      isSignedIn: Boolean(saved.isSignedIn),
+      isPro: Boolean(saved.isPro),
+      proPlan: saved.proPlan,
+      streakFreezesLeft:
+        typeof saved.streakFreezesLeft === 'number' ? saved.streakFreezesLeft : 0,
+      dailyGenerationsUsed:
+        saved.dailyGenerationsDate === today && typeof saved.dailyGenerationsUsed === 'number'
+          ? saved.dailyGenerationsUsed
+          : 0,
+      dailyGenerationsDate: today,
+    };
+    return merged;
   });
 
   const [vault, setVault] = useState<VaultItem[]>(() =>
     loadJson<VaultItem[]>(STORAGE_KEYS.vault, STARTER_VAULT)
-  );
-
-  const [missedQuestions, setMissedQuestions] = useState<MissedQuestion[]>(() =>
-    loadJson<MissedQuestion[]>(STORAGE_KEYS.missed, [])
   );
 
   const [isDark, setIsDark] = useState<boolean>(() => {
@@ -110,16 +135,12 @@ export function useStudyStore() {
   }, []);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.profile, JSON.stringify(profile));
-  }, [profile]);
+    localStorage.setItem(STORAGE_KEYS.account, JSON.stringify(account));
+  }, [account]);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.vault, JSON.stringify(vault));
   }, [vault]);
-
-  useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.missed, JSON.stringify(missedQuestions));
-  }, [missedQuestions]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -135,109 +156,41 @@ export function useStudyStore() {
     setIsDark((prev) => {
       const next = !prev;
       if (next) {
-        setProfile((p) =>
-          p.unlockedBadges.includes('night_owl')
-            ? p
-            : { ...p, unlockedBadges: [...p.unlockedBadges, 'night_owl'] }
-        );
+        unlockBadge('night_owl');
       }
       return next;
     });
-  }, []);
+  }, [unlockBadge]);
 
-  const awardActivity = useCallback(
-    (opts: {
-      xpDelta: number;
-      answeredDelta?: number;
-      correctDelta?: number;
-      rapidFireScore?: number;
-      pomodoroComplete?: boolean;
-      badgeId?: string;
-    }) => {
-      const today = TODAY();
-      setProfile((prev) => {
-        const nextHistory = prev.studyDaysHistory.includes(today)
-          ? prev.studyDaysHistory
-          : [...prev.studyDaysHistory.slice(-29), today];
-
-        let nextStreak = prev.streakDays;
-        if (prev.lastStudyDate !== today) {
-          const last = new Date(prev.lastStudyDate).getTime();
-          const now = new Date(today).getTime();
-          const diffDays = Math.round((now - last) / 86400000);
-          if (diffDays === 1) nextStreak += 1;
-          else if (diffDays > 1 && prev.streakFreezesLeft > 0) {
-            nextStreak += 1;
-          } else if (diffDays > 1) {
-            nextStreak = 1;
-          }
-        }
-
-        const nextAnswered = prev.questionsAnswered + (opts.answeredDelta || 0);
-        const nextCorrect = prev.correctAnswers + (opts.correctDelta || 0);
-        const nextRapidBest = Math.max(prev.rapidFireBest, opts.rapidFireScore || 0);
-        const nextPomos = prev.pomodorosCompleted + (opts.pomodoroComplete ? 1 : 0);
-
-        const badges = new Set(prev.unlockedBadges);
-        if (nextAnswered >= 1) badges.add('first_spark');
-        if (nextStreak >= 7) badges.add('streak_7');
-        if (nextAnswered >= 100) badges.add('crushed_100');
-        if (nextRapidBest >= 150) badges.add('speed_demon');
-        if (nextPomos >= 1) badges.add('focus_master');
-        if (new Date().getHours() >= 21) badges.add('night_owl');
-        if (opts.badgeId) badges.add(opts.badgeId);
-
-        return {
-          ...prev,
-          xp: prev.xp + opts.xpDelta,
-          streakDays: nextStreak,
-          lastStudyDate: today,
-          questionsAnswered: nextAnswered,
-          correctAnswers: nextCorrect,
-          rapidFireBest: nextRapidBest,
-          pomodorosCompleted: nextPomos,
-          unlockedBadges: Array.from(badges),
-          studyDaysHistory: nextHistory,
-        };
-      });
-    },
-    []
+  const profile: StudentProfile = useMemo(
+    () => ({
+      ...account,
+      xp: progress.xp,
+      streakDays: progress.streakDays,
+      lastStudyDate: progress.lastStudyDate,
+      lastQuestionDate: progress.lastQuestionDate,
+      questionsAnswered: progress.questionsAnswered,
+      correctAnswers: progress.correctAnswers,
+      rapidFireBest: progress.rapidFireBest,
+      pomodorosCompleted: progress.pomodorosCompleted,
+      unlockedBadges: progress.unlockedBadges,
+      studyDaysHistory: progress.studyDaysHistory,
+    }),
+    [account, progress]
   );
 
-  const recordMissedQuestion = useCallback(
-    (entry: Omit<MissedQuestion, 'missedAt' | 'attempts'>) => {
-      setMissedQuestions((prev) => {
-        const existing = prev.find((m) => m.question === entry.question);
-        if (existing) {
-          return prev.map((m) =>
-            m.question === entry.question
-              ? { ...m, attempts: m.attempts + 1, missedAt: new Date().toISOString() }
-              : m
-          );
-        }
-        return [
-          { ...entry, missedAt: new Date().toISOString(), attempts: 1 },
-          ...prev.slice(0, 49),
-        ];
-      });
-    },
-    []
-  );
-
-  const clearMissedQuestion = useCallback((id: string) => {
-    setMissedQuestions((prev) => prev.filter((m) => m.id !== id));
-  }, []);
+  const weakSpots = progress.weakSpots;
 
   const canGenerate = useCallback(() => {
-    if (profile.isPro) return true;
+    if (account.isPro) return true;
     const today = TODAY();
-    const used = profile.dailyGenerationsDate === today ? profile.dailyGenerationsUsed : 0;
+    const used = account.dailyGenerationsDate === today ? account.dailyGenerationsUsed : 0;
     return used < FREE_DAILY_GENERATIONS;
-  }, [profile]);
+  }, [account]);
 
   const consumeGeneration = useCallback(() => {
     const today = TODAY();
-    setProfile((prev) => ({
+    setAccount((prev) => ({
       ...prev,
       dailyGenerationsDate: today,
       dailyGenerationsUsed:
@@ -253,11 +206,10 @@ export function useStudyStore() {
         createdAt: new Date().toISOString(),
       };
       setVault((prev) => [newItem, ...prev]);
-      awardActivity({ xpDelta: 15 });
-      showToast('Saved to Study Vault (+15 XP)');
+      showToast('Saved to Study Vault');
       return newItem;
     },
-    [awardActivity, showToast]
+    [showToast]
   );
 
   const deleteFromVault = useCallback((id: string) => {
@@ -266,7 +218,7 @@ export function useStudyStore() {
 
   const signInLocal = useCallback(
     (name: string, email: string, classLevel: string, board: string) => {
-      setProfile((prev) => ({
+      setAccount((prev) => ({
         ...prev,
         name: name.trim() || 'Student',
         email: email.trim(),
@@ -280,7 +232,7 @@ export function useStudyStore() {
   );
 
   const signOutLocal = useCallback(() => {
-    setProfile((prev) => ({
+    setAccount((prev) => ({
       ...prev,
       isSignedIn: false,
     }));
@@ -289,7 +241,7 @@ export function useStudyStore() {
 
   const activateProPreview = useCallback(
     (plan: 'monthly' | 'annual') => {
-      setProfile((prev) => ({
+      setAccount((prev) => ({
         ...prev,
         isPro: true,
         proPlan: plan,
@@ -302,27 +254,38 @@ export function useStudyStore() {
   );
 
   const updateClassAndBoard = useCallback((classLevel: string, board: string) => {
-    setProfile((prev) => ({ ...prev, classLevel, board }));
+    setAccount((prev) => ({ ...prev, classLevel, board }));
   }, []);
+
+  const recordMissedQuestion = useCallback(
+    (entry: MissedQuestionInput) => {
+      recordWeakSpot(entry);
+    },
+    [recordWeakSpot]
+  );
 
   const remainingFreeGenerations = Math.max(
     0,
     FREE_DAILY_GENERATIONS -
-      (profile.dailyGenerationsDate === TODAY() ? profile.dailyGenerationsUsed : 0)
+      (account.dailyGenerationsDate === TODAY() ? account.dailyGenerationsUsed : 0)
   );
 
   return {
     profile,
+    accuracy,
     vault,
-    missedQuestions,
+    weakSpots,
+    missedQuestions: weakSpots,
     isDark,
     toast,
     remainingFreeGenerations,
     showToast,
     toggleDarkMode,
-    awardActivity,
+    recordQuestionAttempt,
+    recordFocusSessionComplete,
+    recordRapidFireScore,
     recordMissedQuestion,
-    clearMissedQuestion,
+    clearMissedQuestion: removeWeakSpot,
     canGenerate,
     consumeGeneration,
     saveToVault,

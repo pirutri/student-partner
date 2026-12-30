@@ -13,7 +13,7 @@ import {
 import { DEMO_TOPICS, FAQ_ITEMS } from '../data/curriculum';
 import { studyApi } from '../services/api';
 import { fireCelebrationConfetti } from '../hooks/useStudyStore';
-import type { AppView, ExamQuestion, GeneratedPaper } from '../types/study';
+import type { AppView, ExamQuestion, GeneratedPaper, MissedQuestion } from '../types/study';
 import { PWAInstallButton } from './PWAInstallButton';
 
 const HERO_IMG = '/src/assets/images/hero_student_study_1798575106096.jpg';
@@ -26,6 +26,11 @@ interface LandingPageProps {
   onNavigate: (view: AppView) => void;
   onOpenPro: () => void;
   onOpenAuth: () => void;
+  onRecordQuestionAttempt: (opts: {
+    isCorrect: boolean;
+    missed?: Omit<MissedQuestion, 'missedAt' | 'attempts'>;
+  }) => void;
+  onShowToast: (msg: string) => void;
 }
 
 export function LandingPage({
@@ -34,6 +39,8 @@ export function LandingPage({
   onNavigate,
   onOpenPro,
   onOpenAuth,
+  onRecordQuestionAttempt,
+  onShowToast,
 }: LandingPageProps) {
   const [selectedTopic, setSelectedTopic] = useState(DEMO_TOPICS[0]);
   const [customParagraph, setCustomParagraph] = useState(DEMO_TOPICS[0].snippet);
@@ -69,10 +76,29 @@ export function LandingPage({
 
   const handlePickOption = (q: ExamQuestion, optIdx: number) => {
     if (selectedAnswers[q.id] !== undefined) return;
+    const isCorrect = optIdx === q.correctIndex;
     setSelectedAnswers((prev) => ({ ...prev, [q.id]: optIdx }));
     setRevealedAnswers((prev) => ({ ...prev, [q.id]: true }));
-    if (optIdx === q.correctIndex) {
+    onRecordQuestionAttempt({
+      isCorrect,
+      missed: isCorrect
+        ? undefined
+        : {
+            id: q.id,
+            subject: selectedTopic.subject,
+            topic: q.topic || selectedTopic.chapter,
+            question: q.question,
+            correctAnswer: q.options[q.correctIndex] || q.answer,
+            options: q.options,
+            correctIndex: q.correctIndex,
+            explanation: q.answer,
+          },
+    });
+    if (isCorrect) {
       fireCelebrationConfetti();
+      onShowToast('Correct! +10 XP');
+    } else {
+      onShowToast('Saved to Weak Spots in Study Vault');
     }
   };
 

@@ -55,22 +55,23 @@ export default function App() {
             onNavigate={navigate}
             onOpenPro={() => setShowProModal(true)}
             onOpenAuth={() => setShowAuthModal(true)}
+            onRecordQuestionAttempt={store.recordQuestionAttempt}
+            onShowToast={store.showToast}
           />
         )}
 
         {view === 'dashboard' && (
           <DashboardView
             profile={store.profile}
-            missedCount={store.missedQuestions.length}
-            missedQuestions={store.missedQuestions}
+            accuracy={store.accuracy}
+            missedCount={store.weakSpots.length}
+            missedQuestions={store.weakSpots}
             vaultCount={store.vault.length}
             remainingFreeGenerations={store.remainingFreeGenerations}
             onNavigate={navigate}
             onOpenPro={() => setShowProModal(true)}
             onUpdateClassBoard={store.updateClassAndBoard}
-            onPomodoroComplete={() =>
-              store.awardActivity({ xpDelta: 40, pomodoroComplete: true })
-            }
+            onPomodoroComplete={store.recordFocusSessionComplete}
             onShowToast={store.showToast}
           />
         )}
@@ -85,8 +86,7 @@ export default function App() {
             remainingFreeGenerations={store.remainingFreeGenerations}
             canGenerate={store.canGenerate}
             onConsumeGeneration={store.consumeGeneration}
-            onAwardActivity={store.awardActivity}
-            onRecordMissed={store.recordMissedQuestion}
+            onRecordQuestionAttempt={store.recordQuestionAttempt}
             onSaveToVault={store.saveToVault}
             onOpenPro={() => setShowProModal(true)}
             onShowToast={store.showToast}
@@ -98,9 +98,9 @@ export default function App() {
             key={view}
             initialTab={view === 'coach' ? 'coach' : 'rapid'}
             profile={store.profile}
-            missedQuestions={store.missedQuestions}
-            onAwardActivity={store.awardActivity}
-            onRecordMissed={store.recordMissedQuestion}
+            missedQuestions={store.weakSpots}
+            onRecordQuestionAttempt={store.recordQuestionAttempt}
+            onRecordRapidFireScore={store.recordRapidFireScore}
             onClearMissed={store.clearMissedQuestion}
             onOpenPro={() => setShowProModal(true)}
             onShowToast={store.showToast}
@@ -113,8 +113,11 @@ export default function App() {
           <VaultView
             profile={store.profile}
             items={store.vault}
+            weakSpots={store.weakSpots}
             onSaveNote={store.saveToVault}
             onDelete={store.deleteFromVault}
+            onClearWeakSpot={store.clearMissedQuestion}
+            onOpenCoach={() => navigate('coach')}
             onOpenPro={() => setShowProModal(true)}
           />
         )}

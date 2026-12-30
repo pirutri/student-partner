@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   Check,
+  CheckCircle2,
   Loader2,
   Lock,
   RotateCcw,
@@ -9,6 +10,7 @@ import {
   ThumbsUp,
   Timer,
   Trash2,
+  XCircle,
   Zap,
 } from 'lucide-react';
 import { RAPID_FIRE_BANK, STARTER_FLASHCARDS } from '../data/curriculum';
@@ -20,13 +22,11 @@ interface PracticeViewProps {
   initialTab: 'rapid' | 'flashcards' | 'coach';
   profile: StudentProfile;
   missedQuestions: MissedQuestion[];
-  onAwardActivity: (opts: {
-    xpDelta: number;
-    answeredDelta?: number;
-    correctDelta?: number;
-    rapidFireScore?: number;
+  onRecordQuestionAttempt: (opts: {
+    isCorrect: boolean;
+    missed?: Omit<MissedQuestion, 'missedAt' | 'attempts'>;
   }) => void;
-  onRecordMissed: (entry: Omit<MissedQuestion, 'missedAt' | 'attempts'>) => void;
+  onRecordRapidFireScore: (score: number) => void;
   onClearMissed: (id: string) => void;
   onOpenPro: () => void;
   onShowToast: (msg: string) => void;
@@ -36,8 +36,8 @@ export function PracticeView({
   initialTab,
   profile,
   missedQuestions,
-  onAwardActivity,
-  onRecordMissed,
+  onRecordQuestionAttempt,
+  onRecordRapidFireScore,
   onClearMissed,
   onOpenPro,
   onShowToast,
@@ -71,6 +71,8 @@ export function PracticeView({
   const [drillLoading, setDrillLoading] = useState(false);
   const [drillError, setDrillError] = useState<string | null>(null);
   const [drillAnswers, setDrillAnswers] = useState<Record<string, number>>({});
+  const [rePracticeAnswers, setRePracticeAnswers] = useState<Record<string, number>>({});
+  const [rePracticeRevealed, setRePracticeRevealed] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     if (!rfActive) return;
@@ -90,16 +92,12 @@ export function PracticeView({
 
   useEffect(() => {
     if (rfFinished) {
-      const xpEarned = Math.max(10, Math.round(rfScore / 4));
-      onAwardActivity({
-        xpDelta: xpEarned,
-        rapidFireScore: rfScore,
-      });
+      onRecordRapidFireScore(rfScore);
       const pct = rfAnswered > 0 ? Math.round((rfCorrect / rfAnswered) * 100) : 0;
       if (pct >= 80 || rfScore >= 100) {
         fireCelebrationConfetti();
       }
-      onShowToast(`Sprint done! Score ${rfScore} · +${xpEarned} XP`);
+      onShowToast(`Sprint done! Score ${rfScore} · ${rfCorrect}/${rfAnswered} right`);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rfFinished]);
@@ -130,17 +128,22 @@ export function PracticeView({
       setRfCorrect((c) => c + 1);
       setRfScore((s) => s + 10 * mult);
       setRfFeedback('correct');
-      onAwardActivity({ xpDelta: 0, answeredDelta: 1, correctDelta: 1 });
+      onRecordQuestionAttempt({ isCorrect: true });
     } else {
       setRfCombo(0);
       setRfFeedback('wrong');
-      onAwardActivity({ xpDelta: 0, answeredDelta: 1, correctDelta: 0 });
-      onRecordMissed({
-        id: current.id,
-        subject: current.subject,
-        topic: current.topic,
-        question: current.question,
-        correctAnswer: current.options[current.correctIndex],
+      onRecordQuestionAttempt({
+        isCorrect: false,
+        missed: {
+          id: current.id,
+          subject: current.subject,
+          topic: current.topic,
+          question: current.question,
+          correctAnswer: current.options[current.correctIndex],
+          options: current.options,
+          correctIndex: current.correctIndex,
+          explanation: current.explanation,
+        },
       });
     }
 
@@ -155,7 +158,6 @@ export function PracticeView({
     if (!card) return;
     if (gotIt) {
       setMastered((m) => (m.includes(card.id) ? m : [...m, card.id]));
-      onAwardActivity({ xpDelta: 8 });
     } else {
       setReviewQueue((q) => (q.includes(card.id) ? q : [...q, card.id]));
     }
@@ -163,8 +165,7 @@ export function PracticeView({
     if (cardIdx + 1 >= cards.length) {
       if (gotIt && mastered.length + 1 >= cards.length) {
         fireCelebrationConfetti();
-        onShowToast('Deck mastered! +20 bonus XP');
-        onAwardActivity({ xpDelta: 20 });
+        onShowToast('Deck mastered!');
       }
       setCardIdx(0);
     } else {
@@ -188,7 +189,6 @@ export function PracticeView({
         setFlipped(false);
         setMastered([]);
         setReviewQueue([]);
-        onAwardActivity({ xpDelta: 15 });
         onShowToast(`Loaded ${deck.cards.length} AI flashcards!`);
       }
     } catch (err) {
@@ -210,11 +210,38 @@ export function PracticeView({
     try {
       const res = await studyApi.generateWeakAreaDrill(missedQuestions);
       setDrill(res);
-      onAwardActivity({ xpDelta: 20 });
     } catch (err) {
       setDrillError(err instanceof Error ? err.message : 'Unable to build drill.');
     } finally {
       setDrillLoading(false);
+    }
+  };
+
+  const handleRePracticePick = (m: MissedQuestion, optIdx: number) => {
+    if (rePracticeAnswers[m.id] !== undefined) return;
+    const isCorrect = typeof m.correctIndex === 'number' && optIdx === m.correctIndex;
+    setRePracticeAnswers((prev) => ({ ...prev, [m.id]: optIdx }));
+    setRePracticeRevealed((prev) => ({ ...prev, [m.id]: true }));
+    onRecordQuestionAttempt({
+      isCorrect,
+      missed: isCorrect
+        ? undefined
+        : {
+            id: m.id,
+            subject: m.subject,
+            topic: m.topic,
+            question: m.question,
+            correctAnswer: m.correctAnswer,
+            options: m.options,
+            correctIndex: m.correctIndex,
+            explanation: m.explanation,
+          },
+    });
+    if (isCorrect) {
+      fireCelebrationConfetti();
+      onShowToast('Nailed it! +10 XP');
+    } else {
+      onShowToast('Keep practicing — review the explanation below.');
     }
   };
 
@@ -459,7 +486,7 @@ export function PracticeView({
                 className="min-h-[48px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
                 <ThumbsUp className="w-4 h-4" />
-                <span>Got It (+8 XP)</span>
+                <span>Got It</span>
               </button>
             </div>
           </div>
@@ -560,13 +587,23 @@ export function PracticeView({
                                   onClick={() => {
                                     if (picked !== undefined) return;
                                     setDrillAnswers((a) => ({ ...a, [dq.id]: oi }));
-                                    onAwardActivity({
-                                      xpDelta: right ? 15 : 5,
-                                      answeredDelta: 1,
-                                      correctDelta: right ? 1 : 0,
+                                    onRecordQuestionAttempt({
+                                      isCorrect: right,
+                                      missed: right
+                                        ? undefined
+                                        : {
+                                            id: dq.id,
+                                            subject: 'Weak-Area Drill',
+                                            topic: dq.topic,
+                                            question: dq.question,
+                                            correctAnswer: dq.options[dq.correctIndex] || '',
+                                            options: dq.options,
+                                            correctIndex: dq.correctIndex,
+                                            explanation: dq.explanation,
+                                          },
                                     });
                                     if (right) {
-                                      onShowToast('Concept cleared! +15 XP');
+                                      onShowToast('Concept cleared! +10 XP');
                                     }
                                   }}
                                   className={`text-left px-3.5 py-2.5 min-h-[44px] rounded-xl border text-sm transition-colors cursor-pointer ${cls}`}
@@ -594,36 +631,149 @@ export function PracticeView({
                 </div>
               )}
 
-              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 divide-y divide-slate-100 dark:divide-slate-800">
+              <div className="space-y-4">
+                <div className="flex items-center justify-between gap-3">
+                  <h3 className="font-display font-bold text-lg text-slate-900 dark:text-white">
+                    Re-Practice Saved Weak Spots ({missedQuestions.length})
+                  </h3>
+                  {Object.keys(rePracticeAnswers).length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRePracticeAnswers({});
+                        setRePracticeRevealed({});
+                      }}
+                      className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                    >
+                      Reset Attempt
+                    </button>
+                  )}
+                </div>
+
                 {missedQuestions.length === 0 ? (
-                  <p className="p-6 text-sm text-slate-500 dark:text-slate-400 text-center">
-                    No missed questions yet — take a Rapid Fire sprint or generated quiz to track
-                    weak areas automatically.
-                  </p>
+                  <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center text-sm text-slate-500 dark:text-slate-400">
+                    No weak spots saved yet — any question you miss in Rapid Fire or the Generator
+                    will automatically appear here in your Study Vault so you can re-practice it.
+                  </div>
                 ) : (
-                  missedQuestions.map((m) => (
-                    <div key={m.id} className="p-4 sm:p-5 flex items-start justify-between gap-4">
-                      <div>
-                        <p className="text-xs text-slate-500 dark:text-slate-400">
-                          {m.subject} · {m.topic} · Missed {m.attempts}×
-                        </p>
-                        <p className="mt-1 text-sm font-medium text-slate-900 dark:text-white">
-                          {m.question}
-                        </p>
-                        <p className="mt-1 text-xs text-emerald-700 dark:text-emerald-400">
-                          Answer: {m.correctAnswer}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => onClearMissed(m.id)}
-                        className="p-2 text-slate-400 hover:text-rose-500 cursor-pointer shrink-0"
-                        aria-label="Mark resolved"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  ))
+                  <div className="space-y-4">
+                    {missedQuestions.map((m) => {
+                      const hasOptions =
+                        Array.isArray(m.options) &&
+                        m.options.length > 0 &&
+                        typeof m.correctIndex === 'number' &&
+                        m.correctIndex >= 0;
+                      const picked = rePracticeAnswers[m.id];
+                      const answeredRight =
+                        picked !== undefined && hasOptions && picked === m.correctIndex;
+                      const isRevealed = Boolean(rePracticeRevealed[m.id]);
+
+                      return (
+                        <div
+                          key={m.id}
+                          className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3"
+                        >
+                          <div className="flex items-start justify-between gap-4">
+                            <div>
+                              <p className="text-xs text-slate-500 dark:text-slate-400">
+                                {m.subject} · {m.topic} · Missed {m.attempts}×
+                              </p>
+                              <p className="mt-1 text-sm sm:text-base font-medium text-slate-900 dark:text-white whitespace-pre-line">
+                                {m.question}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => onClearMissed(m.id)}
+                              className="p-2 text-slate-400 hover:text-rose-500 cursor-pointer shrink-0"
+                              aria-label="Remove weak spot"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+
+                          {hasOptions && m.options && (
+                            <div className="grid sm:grid-cols-2 gap-2.5 pt-1">
+                              {m.options.map((opt, oi) => {
+                                const isRight = oi === m.correctIndex;
+                                const isChosen = picked === oi;
+                                let cls =
+                                  'border-slate-200 dark:border-slate-700 hover:border-indigo-400 text-slate-800 dark:text-slate-200';
+                                if (picked !== undefined) {
+                                  if (isRight) {
+                                    cls =
+                                      'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200';
+                                  } else if (isChosen) {
+                                    cls =
+                                      'border-rose-500 bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-200';
+                                  }
+                                }
+                                return (
+                                  <button
+                                    key={oi}
+                                    type="button"
+                                    onClick={() => handleRePracticePick(m, oi)}
+                                    className={`text-left px-3.5 py-2.5 min-h-[44px] rounded-xl border text-sm flex items-center justify-between gap-2 transition-colors cursor-pointer ${cls}`}
+                                  >
+                                    <span>
+                                      <span className="font-mono text-xs mr-2 opacity-70">
+                                        ({String.fromCharCode(97 + oi)})
+                                      </span>
+                                      {opt}
+                                    </span>
+                                    {picked !== undefined && isRight && (
+                                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                                    )}
+                                    {picked !== undefined && isChosen && !isRight && (
+                                      <XCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                                    )}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+
+                          {!hasOptions && !isRevealed && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setRePracticeRevealed((prev) => ({ ...prev, [m.id]: true }))
+                              }
+                              className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                            >
+                              Show Answer
+                            </button>
+                          )}
+
+                          {(isRevealed || picked !== undefined) && (
+                            <div className="rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-900/60 p-3.5 text-xs sm:text-sm space-y-2">
+                              <p className="font-semibold text-emerald-800 dark:text-emerald-300">
+                                Correct Answer: {m.correctAnswer}
+                              </p>
+                              {m.explanation && (
+                                <p className="text-slate-700 dark:text-slate-300 leading-relaxed">
+                                  {m.explanation}
+                                </p>
+                              )}
+                              {answeredRight && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onClearMissed(m.id);
+                                    onShowToast('Removed from Weak Spots!');
+                                  }}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
+                                >
+                                  <Check className="w-3.5 h-3.5" />
+                                  <span>Mark Mastered & Clear</span>
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
                 )}
               </div>
             </>

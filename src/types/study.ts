@@ -98,6 +98,9 @@ export interface MissedQuestion {
   topic: string;
   question: string;
   correctAnswer: string;
+  options?: string[];
+  correctIndex?: number;
+  explanation?: string;
   missedAt: string;
   attempts: number;
 }
@@ -123,6 +126,20 @@ export interface AchievementBadge {
   unlockedAt?: string;
 }
 
+export interface StudentProgress {
+  xp: number;
+  streakDays: number;
+  lastStudyDate: string;
+  lastQuestionDate: string;
+  questionsAnswered: number;
+  correctAnswers: number;
+  rapidFireBest: number;
+  pomodorosCompleted: number;
+  unlockedBadges: string[];
+  studyDaysHistory: string[];
+  weakSpots: MissedQuestion[];
+}
+
 export interface StudentProfile {
   name: string;
   email: string;
@@ -135,6 +152,7 @@ export interface StudentProfile {
   streakDays: number;
   streakFreezesLeft: number;
   lastStudyDate: string;
+  lastQuestionDate: string;
   questionsAnswered: number;
   correctAnswers: number;
   rapidFireBest: number;

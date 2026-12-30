@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
+  AlertCircle,
+  ArrowRight,
   FileText,
   FolderOpen,
   Lock,
@@ -9,23 +11,30 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import type { StudentProfile, VaultItem } from '../types/study';
+import type { MissedQuestion, StudentProfile, VaultItem } from '../types/study';
 
 const FREE_VAULT_LIMIT = 10;
+const WEAK_SPOTS_TAB = 'Weak Spots';
 
 interface VaultViewProps {
   profile: StudentProfile;
   items: VaultItem[];
+  weakSpots: MissedQuestion[];
   onSaveNote: (item: Omit<VaultItem, 'id' | 'createdAt'>) => void;
   onDelete: (id: string) => void;
+  onClearWeakSpot: (id: string) => void;
+  onOpenCoach: () => void;
   onOpenPro: () => void;
 }
 
 export function VaultView({
   profile,
   items,
+  weakSpots,
   onSaveNote,
   onDelete,
+  onClearWeakSpot,
+  onOpenCoach,
   onOpenPro,
 }: VaultViewProps) {
   const [search, setSearch] = useState('');
@@ -40,13 +49,15 @@ export function VaultView({
 
   const subjects = useMemo(() => {
     const s = new Set(items.map((i) => i.subject));
-    return ['All', ...Array.from(s)];
+    return ['All', WEAK_SPOTS_TAB, ...Array.from(s)];
   }, [items]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return items.filter((item) => {
-      if (subjectFilter !== 'All' && item.subject !== subjectFilter) return false;
+      if (subjectFilter !== 'All' && subjectFilter !== WEAK_SPOTS_TAB && item.subject !== subjectFilter) {
+        return false;
+      }
       if (!q) return true;
       return (
         item.title.toLowerCase().includes(q) ||
@@ -56,6 +67,18 @@ export function VaultView({
       );
     });
   }, [items, search, subjectFilter]);
+
+  const filteredWeakSpots = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return weakSpots;
+    return weakSpots.filter(
+      (m) =>
+        m.question.toLowerCase().includes(q) ||
+        m.subject.toLowerCase().includes(q) ||
+        m.topic.toLowerCase().includes(q) ||
+        m.correctAnswer.toLowerCase().includes(q)
+    );
+  }, [weakSpots, search]);
 
   const atFreeLimit = !profile.isPro && items.length >= FREE_VAULT_LIMIT;
 
@@ -184,17 +207,84 @@ export function VaultView({
               onClick={() => setSubjectFilter(sub)}
               className={`px-3 py-2 text-xs font-medium rounded-lg transition-colors cursor-pointer whitespace-nowrap min-h-[38px] ${
                 subjectFilter === sub
-                  ? 'bg-indigo-600 text-white'
+                  ? sub === WEAK_SPOTS_TAB
+                    ? 'bg-amber-500 text-slate-950 font-semibold'
+                    : 'bg-indigo-600 text-white'
                   : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
               }`}
             >
-              {sub}
+              {sub === WEAK_SPOTS_TAB ? `Weak Spots (${weakSpots.length})` : sub}
             </button>
           ))}
         </div>
       </div>
 
-      {/* Items Grid + Preview */}
+      {/* Weak Spots Tab Content */}
+      {subjectFilter === WEAK_SPOTS_TAB ? (
+        <div className="space-y-4">
+          <div className="rounded-2xl border border-amber-200/80 dark:border-amber-900/60 bg-amber-50/60 dark:bg-amber-950/20 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <AlertCircle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+              <div>
+                <h2 className="font-display font-bold text-base text-slate-900 dark:text-white">
+                  Saved Weak Spots ({weakSpots.length})
+                </h2>
+                <p className="mt-0.5 text-xs sm:text-sm text-slate-600 dark:text-slate-300">
+                  Every question you miss is automatically saved here so you can re-practice the
+                  exact wrong questions in Coach (Pro).
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenCoach}
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[42px] rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs sm:text-sm font-bold cursor-pointer whitespace-nowrap self-start sm:self-auto"
+            >
+              <span>Practice in Coach (Pro)</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+
+          {filteredWeakSpots.length === 0 ? (
+            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center text-sm text-slate-500 dark:text-slate-400">
+              No weak spots saved yet. Missed questions from Rapid Fire, Generator, and the Live
+              Demo will automatically appear here.
+            </div>
+          ) : (
+            <div className="grid md:grid-cols-2 gap-4">
+              {filteredWeakSpots.map((m) => (
+                <div
+                  key={m.id}
+                  className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 flex flex-col justify-between gap-3"
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="text-xs text-amber-600 dark:text-amber-400 font-medium">
+                        {m.subject} · {m.topic} · Missed {m.attempts}×
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => onClearWeakSpot(m.id)}
+                        className="text-slate-400 hover:text-rose-500 p-1 cursor-pointer"
+                        aria-label="Remove weak spot"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <p className="mt-1.5 text-sm font-semibold text-slate-900 dark:text-white whitespace-pre-line">
+                      {m.question}
+                    </p>
+                  </div>
+                  <p className="text-xs text-emerald-700 dark:text-emerald-400 border-t border-slate-100 dark:border-slate-800 pt-2.5">
+                    Answer: {m.correctAnswer}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+      /* Items Grid + Preview */
       <div className="grid lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-5 space-y-3 no-print">
           {filtered.length === 0 ? (
@@ -346,9 +436,10 @@ export function VaultView({
           )}
         </div>
       </div>
+      )}
 
       {/* Subtle Empty State Hint if unused */}
-      {items.length === 0 && !showAdd && (
+      {subjectFilter !== WEAK_SPOTS_TAB && items.length === 0 && !showAdd && (
         <div className="text-center py-6 text-slate-500 dark:text-slate-400 text-sm flex items-center justify-center gap-2">
           <FileText className="w-4 h-4" />
           <span>Save generated questions or cheat sheets here anytime.</span>
