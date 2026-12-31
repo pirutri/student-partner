@@ -321,17 +321,69 @@ function resolveActiveSyllabusContext(
   };
 }
 
-function buildStrictSyllabusRules(ctx: ReturnType<typeof resolveActiveSyllabusContext>): string {
+function buildStrictSyllabusRules(
+  ctx: ReturnType<typeof resolveActiveSyllabusContext>,
+  extraAllowedChapters?: string[],
+  extraDeletedTopics?: string[]
+): string {
+  const mergedDeleted = Array.from(
+    new Set([
+      ...ctx.deletedTopics,
+      ...(Array.isArray(extraDeletedTopics)
+        ? extraDeletedTopics.map((t) => String(t).trim()).filter(Boolean)
+        : []),
+    ])
+  ).slice(0, 60);
   const deletedList =
-    ctx.deletedTopics.length > 0
-      ? ctx.deletedTopics.map((t) => `"${t}"`).join(', ')
+    mergedDeleted.length > 0
+      ? mergedDeleted.map((t) => `"${t}"`).join(', ')
       : 'None listed (still exclude all legacy/deprecated topics outside current textbook)';
+
+  const allowedList =
+    Array.isArray(extraAllowedChapters) && extraAllowedChapters.length > 0
+      ? extraAllowedChapters
+          .map((c) => String(c).trim())
+          .filter(Boolean)
+          .slice(0, 40)
+      : ctx.chapters;
+
+  const allowedBlock =
+    allowedList.length > 0
+      ? `- ALLOWED CHAPTERS (${ctx.session}): [${allowedList.map((c) => `"${c}"`).join(', ')}]. Never pick concepts from outside this list.`
+      : '';
 
   return [
     `STRICT ${ctx.session} SYLLABUS LOCK (${ctx.board} · ${ctx.classLevel} · ${ctx.subject} · Book: ${ctx.bookTitle}):`,
     `- RULE A (100% NCERT / Textbook Boundary): Only test concepts, definitions, formulas, terms, and activities explicitly taught inside the selected ${ctx.session} chapter${ctx.chapter ? ` ("${ctx.chapter}")` : ''}. NEVER pull out-of-syllabus, legacy, or higher-grade concepts.`,
+    allowedBlock,
     `- RULE B (Zero Deleted Topics): STRICTLY FORBID every single topic/chapter in this subject's deletedTopics list: [${deletedList}]. Do not mention, hint at, or generate any question, option, distractor, or note from those deleted topics.`,
     '- RULE C (Official Exam Blueprint — 50% Competency-Based): Follow the real board exam pattern strictly: 50% Competency-Based Questions (Case-Study/Source-Based passages, Assertion-Reasoning, NCERT Lab/Activity-based, and real-life application questions), 20% standard MCQs, and 30% Short & Long subjective questions with step-by-step board marking scheme answers.',
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+function sanitizeSeenQuestions(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((item) => String(item || '').replace(/\s+/g, ' ').trim().slice(0, 180))
+    .filter((item) => item.length >= 6)
+    .slice(-25);
+}
+
+function buildAntiRepetitionBlock(seenQuestions: string[], randomSeed: string): string {
+  const seedLine = `SESSION VARIETY SEED: ${randomSeed || `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`}.`;
+  const rotationLine =
+    'VARIETY ROTATION RULE: Actively rotate question angles across (1) numericals/calculations, (2) Assertion-Reasoning, (3) NCERT textbook activities/lab observations, and (4) real-life conceptual applications. Use fresh numbers, scenarios, and phrasing every time.';
+  if (seenQuestions.length === 0) {
+    return `${seedLine}\n${rotationLine}`;
+  }
+  const formatted = seenQuestions.map((q, idx) => `${idx + 1}. "${q}"`).join('\n');
+  return [
+    seedLine,
+    rotationLine,
+    `STRICT ANTI-REPETITION RULE: The student has ALREADY seen the following ${seenQuestions.length} question(s) in this chapter. Do NOT repeat, paraphrase, or ask the same core stem/scenario as ANY of these:`,
+    formatted,
   ].join('\n');
 }
 
@@ -544,10 +596,16 @@ app.post('/api/generate-questions', async (req: Request, res: Response) => {
       difficulty = 'Mixed',
       totalMarks = 20,
       attachment,
+      seenQuestions = [],
+      randomSeed = '',
+      allowedChapters = [],
+      deletedTopics = [],
     } = req.body ?? {};
 
     const cleanChapter = String(chapter || '').slice(0, 200).trim();
     const cleanSource = String(sourceText || '').slice(0, 12000).trim();
+    const cleanSeen = sanitizeSeenQuestions(seenQuestions);
+    const cleanSeed = String(randomSeed || `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`).slice(0, 64);
     const isDemo = mode === 'demo';
     const isMock = mode === 'mock_40' || mode === 'mock_80';
     const isTopicDrill = mode === 'topic_drill';
@@ -564,7 +622,12 @@ app.post('/api/generate-questions', async (req: Request, res: Response) => {
       String(subject || 'Science'),
       cleanChapter
     );
-    const strictRules = buildStrictSyllabusRules(sylCtx);
+    const strictRules = buildStrictSyllabusRules(
+      sylCtx,
+      Array.isArray(allowedChapters) ? allowedChapters : undefined,
+      Array.isArray(deletedTopics) ? deletedTopics : undefined
+    );
+    const antiRepeatBlock = buildAntiRepetitionBlock(cleanSeen, cleanSeed);
 
     const paperTargetMarks =
       mode === 'mock_80'
@@ -594,6 +657,7 @@ Keep every question crisp and every markingScheme entry concise (2–4 short poi
       `You are a senior ${sylCtx.board} & Indian school board paper setter for Session ${sylCtx.session}.`,
       `Context: ${sylCtx.classLevel} · ${sylCtx.board} · ${sylCtx.subject}${cleanChapter ? ` · Topic/Chapter: ${cleanChapter}` : ''}.`,
       strictRules,
+      antiRepeatBlock,
       blueprintInstructions,
       cleanSource ? `Reference chapter text / student notes:\n"""\n${cleanSource}\n"""` : '',
       attachment?.data ? 'Also analyze the attached note image or PDF document carefully and base questions strictly on its concepts.' : '',
@@ -1059,6 +1123,224 @@ app.post('/api/grade-handwriting', async (req: Request, res: Response) => {
       presentationTips: Array.isArray(parsed.presentationTips) ? parsed.presentationTips : [],
       strengths: Array.isArray(parsed.strengths) ? parsed.strengths : [],
       stepBreakdown: Array.isArray(parsed.stepBreakdown) ? parsed.stepBreakdown : [],
+    });
+  } catch (err) {
+    const { status, message } = extractGeminiError(err);
+    res.status(status).json({ error: message });
+  }
+});
+
+app.post('/api/rapid-fire', async (req: Request, res: Response) => {
+  if (!ensureGeminiConfigured(res)) return;
+
+  try {
+    const {
+      board = 'CBSE',
+      classLevel = 'Class 10',
+      subject = 'Science',
+      chapter = '',
+      allowedChapters = [],
+      deletedTopics = [],
+      seenQuestions = [],
+      randomSeed = '',
+    } = req.body ?? {};
+
+    const cleanChapter = String(chapter || '').slice(0, 200).trim();
+    const cleanSeen = sanitizeSeenQuestions(seenQuestions);
+    const cleanSeed = String(randomSeed || `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`).slice(0, 64);
+
+    const sylCtx = resolveActiveSyllabusContext(
+      String(board || 'CBSE'),
+      String(classLevel || 'Class 10'),
+      String(subject || 'Science'),
+      cleanChapter
+    );
+    const strictRules = buildStrictSyllabusRules(
+      sylCtx,
+      Array.isArray(allowedChapters) ? allowedChapters : undefined,
+      Array.isArray(deletedTopics) ? deletedTopics : undefined
+    );
+    const antiRepeatBlock = buildAntiRepetitionBlock(cleanSeen, cleanSeed);
+
+    const prompt = [
+      `You are building a fast 60-Second Rapid Fire MCQ quiz for ${sylCtx.board} ${sylCtx.classLevel} ${sylCtx.subject} (${sylCtx.session}).`,
+      cleanChapter ? `Focus strictly on chapter: "${cleanChapter}".` : 'Cover only allowed chapters from this syllabus.',
+      strictRules,
+      antiRepeatBlock,
+      'Generate EXACTLY 12 snappy, crystal-clear, 1-mark MCQs playable in under 5–8 seconds each. Rotate across: quick numericals, Assertion-Reasoning, NCERT lab/activity facts, and conceptual applications. Each question MUST have 4 concise options, correctIndex (0–3), a crisp 1-sentence explanation, and topic strictly inside the chapter.',
+    ].join('\n\n');
+
+    const response = await generateWithFallback({
+      contents: prompt,
+      config: {
+        systemInstruction: `Strictly enforce the ${sylCtx.session} ${sylCtx.board} syllabus lock. NEVER ask any question from deletedTopics or outside allowedChapters. Never repeat any question in seenQuestions. Return strictly valid JSON.`,
+        responseMimeType: 'application/json',
+        responseJsonSchema: {
+          type: 'object',
+          properties: {
+            questions: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  id: { type: 'string' },
+                  topic: { type: 'string' },
+                  question: { type: 'string' },
+                  options: { type: 'array', items: { type: 'string' } },
+                  correctIndex: { type: 'integer' },
+                  explanation: { type: 'string' },
+                },
+                required: ['id', 'topic', 'question', 'options', 'correctIndex', 'explanation'],
+              },
+            },
+          },
+          required: ['questions'],
+        },
+      },
+    });
+
+    const parsed = JSON.parse(sanitizeJsonText(response.text)) as {
+      questions?: Array<{
+        id?: string;
+        topic?: string;
+        question?: string;
+        options?: string[];
+        correctIndex?: number;
+        explanation?: string;
+      }>;
+    };
+    const questions = (Array.isArray(parsed.questions) ? parsed.questions : [])
+      .filter((q) => q.question && Array.isArray(q.options) && q.options.length >= 2)
+      .map((q, idx) => ({
+        id: q.id || `rf-${cleanSeed}-${idx + 1}`,
+        subject: sylCtx.subject,
+        classLevel: sylCtx.classLevel,
+        topic: String(q.topic || cleanChapter || sylCtx.subject),
+        question: String(q.question),
+        options: (q.options || []).slice(0, 4).map(String),
+        correctIndex: Math.max(0, Math.min(3, Number(q.correctIndex) || 0)),
+        explanation: String(q.explanation || ''),
+      }));
+
+    res.json({ questions, session: sylCtx.session });
+  } catch (err) {
+    const { status, message } = extractGeminiError(err);
+    res.status(status).json({ error: message });
+  }
+});
+
+app.post('/api/adaptive-question', async (req: Request, res: Response) => {
+  if (!ensureGeminiConfigured(res)) return;
+
+  try {
+    const {
+      board = 'CBSE',
+      classLevel = 'Class 10',
+      subject = 'Science',
+      chapter = '',
+      allowedChapters = [],
+      deletedTopics = [],
+      difficulty = 'Standard',
+      focusConcept = '',
+      seenQuestions = [],
+      randomSeed = '',
+    } = req.body ?? {};
+
+    const cleanChapter = String(chapter || '').slice(0, 200).trim();
+    const cleanFocus = String(focusConcept || '').slice(0, 200).trim();
+    const cleanSeen = sanitizeSeenQuestions(seenQuestions);
+    const cleanSeed = String(randomSeed || `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`).slice(0, 64);
+    const allowedDiff = ['Foundation', 'Standard', 'Competency / HOTS'].includes(String(difficulty))
+      ? String(difficulty)
+      : 'Standard';
+
+    const sylCtx = resolveActiveSyllabusContext(
+      String(board || 'CBSE'),
+      String(classLevel || 'Class 10'),
+      String(subject || 'Science'),
+      cleanChapter
+    );
+    const strictRules = buildStrictSyllabusRules(
+      sylCtx,
+      Array.isArray(allowedChapters) ? allowedChapters : undefined,
+      Array.isArray(deletedTopics) ? deletedTopics : undefined
+    );
+    const antiRepeatBlock = buildAntiRepetitionBlock(cleanSeen, cleanSeed);
+
+    const diffGuidance =
+      allowedDiff === 'Competency / HOTS'
+        ? 'Make this a genuine CBSE Competency / HOTS question (multi-step reasoning, tricky Assertion-Reasoning, real-life application, NCERT activity inference, or application numerical).'
+        : allowedDiff === 'Foundation'
+        ? 'Make this a clear, confidence-building NCERT concept-check question covering the core definition, rule, or single-step formula.'
+        : 'Make this a board-exam Standard level MCQ testing conceptual clarity and direct NCERT textbook application.';
+
+    const prompt = [
+      `You are an adaptive ${sylCtx.board} Exam Trainer for ${sylCtx.classLevel} ${sylCtx.subject} (${sylCtx.session}).`,
+      cleanChapter ? `Target chapter: "${cleanChapter}".` : '',
+      cleanFocus
+        ? `REMEDIATION MODE: The student JUST got a question wrong on "${cleanFocus}". Generate a SIMILAR but fresh practice MCQ targeting that exact weak concept so they can master it!`
+        : '',
+      `Difficulty Level: ${allowedDiff}. ${diffGuidance}`,
+      strictRules,
+      antiRepeatBlock,
+      'Return EXACTLY 1 high-quality MCQ with:',
+      '- question (crisp, board-accurate wording)',
+      '- options (exactly 4 unambiguous choices)',
+      '- correctIndex (0–3)',
+      '- topic (exact sub-concept inside the chapter)',
+      '- questionFormat (one of: "Numerical", "Assertion-Reasoning", "NCERT Activity", "Conceptual Application", "Case-Based")',
+      '- ncertHint (1–2 sentence NCERT concept hint that guides the student if they answer wrong)',
+      '- keyRuleOrFormula (the EXACT formula, law, equation, or golden NCERT rule to remember)',
+      '- explanation (concise step-by-step reasoning showing why the correct option is right)',
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+
+    const response = await generateWithFallback({
+      contents: prompt,
+      config: {
+        systemInstruction: `Stay strictly locked to the ${sylCtx.session} ${sylCtx.board} syllabus, forbid all deletedTopics, never repeat any seenQuestions, and return strictly valid JSON.`,
+        responseMimeType: 'application/json',
+        responseJsonSchema: {
+          type: 'object',
+          properties: {
+            id: { type: 'string' },
+            topic: { type: 'string' },
+            difficulty: {
+              type: 'string',
+              enum: ['Foundation', 'Standard', 'Competency / HOTS'],
+            },
+            questionFormat: { type: 'string' },
+            question: { type: 'string' },
+            options: { type: 'array', items: { type: 'string' } },
+            correctIndex: { type: 'integer' },
+            ncertHint: { type: 'string' },
+            keyRuleOrFormula: { type: 'string' },
+            explanation: { type: 'string' },
+          },
+          required: [
+            'id',
+            'topic',
+            'difficulty',
+            'questionFormat',
+            'question',
+            'options',
+            'correctIndex',
+            'ncertHint',
+            'keyRuleOrFormula',
+            'explanation',
+          ],
+        },
+      },
+    });
+
+    const parsed = JSON.parse(sanitizeJsonText(response.text));
+    res.json({
+      ...parsed,
+      id: parsed.id || `adp-${cleanSeed}`,
+      difficulty: allowedDiff,
+      options: Array.isArray(parsed.options) ? parsed.options.slice(0, 4).map(String) : [],
+      correctIndex: Math.max(0, Math.min(3, Number(parsed.correctIndex) || 0)),
     });
   } catch (err) {
     const { status, message } = extractGeminiError(err);

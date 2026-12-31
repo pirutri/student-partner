@@ -2,13 +2,16 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   BookmarkPlus,
   CheckCircle2,
-  Crown,
   Flame,
   Loader2,
-  Lock,
   Printer,
   XCircle,
 } from 'lucide-react';
+import {
+  generateRandomSeed,
+  makeSeenChapterKey,
+  useProgress,
+} from '../context/ProgressContext';
 import { useMasterSyllabus } from '../hooks/useMasterSyllabus';
 import { fireCelebrationConfetti } from '../hooks/useStudyStore';
 import { studyApi } from '../services/api';
@@ -25,26 +28,23 @@ import { SyllabusBadge } from './SyllabusBadge';
 
 interface Top30QuestionsPanelProps {
   profile: StudentProfile;
-  freeHandwritingScansLeft: number;
   onConsumeFreeScan: () => void;
   onRecordQuestionAttempt: (opts: {
     isCorrect: boolean;
     missed?: Omit<MissedQuestion, 'missedAt' | 'attempts'>;
   }) => void;
   onSaveToVault: (item: Omit<VaultItem, 'id' | 'createdAt'>) => void;
-  onOpenPro: () => void;
   onShowToast: (msg: string) => void;
 }
 
 export function Top30QuestionsPanel({
   profile,
-  freeHandwritingScansLeft,
   onConsumeFreeScan,
   onRecordQuestionAttempt,
   onSaveToVault,
-  onOpenPro,
   onShowToast,
 }: Top30QuestionsPanelProps) {
+  const { getSeenQuestions, recordSeenQuestions } = useProgress();
   const {
     boards,
     classes,
@@ -52,6 +52,7 @@ export function Top30QuestionsPanel({
     normalizeBoard,
     getSubjects,
     getChapters,
+    getDeletedTopics,
     getSubjectEntry,
   } = useMasterSyllabus();
 
@@ -62,6 +63,10 @@ export function Top30QuestionsPanel({
   const chapters = useMemo(
     () => getChapters(board, classLevel, subject),
     [getChapters, board, classLevel, subject]
+  );
+  const deletedTopics = useMemo(
+    () => getDeletedTopics(board, classLevel, subject),
+    [getDeletedTopics, board, classLevel, subject]
   );
   const [chapter, setChapter] = useState(chapters[0] || '');
   const activeEntry = useMemo(
@@ -87,16 +92,13 @@ export function Top30QuestionsPanel({
   }, [subjects, subject, chapters, chapter, board, classLevel, getChapters]);
 
   const handleGenerate = async () => {
-    if (!profile.isPro) {
-      onOpenPro();
-      return;
-    }
     setLoading(true);
     setError(null);
     setAnswers({});
     setRevealed({});
     setShowAllAnswers(false);
     try {
+      const chapterKey = makeSeenChapterKey(board, classLevel, subject, chapter || subject);
       const res = await studyApi.generateQuestions({
         classLevel,
         board,
@@ -105,7 +107,17 @@ export function Top30QuestionsPanel({
         mode: 'top30',
         difficulty: 'Hard',
         totalMarks: 60,
+        allowedChapters: chapters,
+        deletedTopics,
+        seenQuestions: getSeenQuestions(chapterKey),
+        randomSeed: generateRandomSeed(),
       });
+      if (Array.isArray(res.questions) && res.questions.length > 0) {
+        recordSeenQuestions(
+          chapterKey,
+          res.questions.map((q) => q.question)
+        );
+      }
       setPaper(res);
       onShowToast('Top 30 High-Probability 2026–27 questions ready!');
     } catch (err) {
@@ -143,7 +155,7 @@ export function Top30QuestionsPanel({
       fireCelebrationConfetti();
       onShowToast('Correct! +10 XP');
     } else {
-      onShowToast('Saved to Weak Spots in Study Vault');
+      onShowToast('+2 XP · Saved to Weak Spots');
     }
   };
 
@@ -155,7 +167,7 @@ export function Top30QuestionsPanel({
             <div className="flex flex-wrap items-center gap-2.5">
               <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-700 dark:text-amber-300">
                 <Flame className="w-4 h-4 shrink-0" />
-                <span>High-Probability Exam Predictor (Pro)</span>
+                <span>High-Probability Exam Predictor · 100% Free</span>
               </span>
               <SyllabusBadge
                 session={activeEntry?.session || activeSession}
@@ -171,16 +183,6 @@ export function Top30QuestionsPanel({
               schemes and printable PDF export.
             </p>
           </div>
-          {!profile.isPro && (
-            <button
-              type="button"
-              onClick={onOpenPro}
-              className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold cursor-pointer shrink-0 whitespace-nowrap"
-            >
-              <Crown className="w-4 h-4" />
-              <span>Unlock Pass (₹99)</span>
-            </button>
-          )}
         </div>
 
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
@@ -266,17 +268,13 @@ export function Top30QuestionsPanel({
           >
             {loading ? (
               <Loader2 className="w-4 h-4 animate-spin" />
-            ) : !profile.isPro ? (
-              <Lock className="w-4 h-4" />
             ) : (
               <Flame className="w-4 h-4" />
             )}
             <span>
               {loading
                 ? 'Predicting Top 30 Questions...'
-                : profile.isPro
-                ? 'Generate Top 30 Likely Questions'
-                : 'Unlock Top 30 Mode (₹99 Pass)'}
+                : 'Generate Top 30 Likely Questions'}
             </span>
           </button>
         </div>
@@ -462,10 +460,7 @@ export function Top30QuestionsPanel({
                         officialAnswer={q.answer}
                         board={paper.meta?.board || board}
                         subject={paper.meta?.subject || subject}
-                        isPro={profile.isPro}
-                        freeScansLeft={freeHandwritingScansLeft}
                         onConsumeFreeScan={onConsumeFreeScan}
-                        onOpenPro={onOpenPro}
                       />
                     )}
                   </div>

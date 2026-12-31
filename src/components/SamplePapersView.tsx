@@ -29,14 +29,12 @@ import { Top30QuestionsPanel } from './Top30QuestionsPanel';
 
 interface SamplePapersViewProps {
   profile: StudentProfile;
-  freeHandwritingScansLeft: number;
   onConsumeFreeScan: () => void;
   onSaveToVault: (item: Omit<VaultItem, 'id' | 'createdAt'>) => void;
   onRecordQuestionAttempt: (opts: {
     isCorrect: boolean;
     missed?: Omit<MissedQuestion, 'missedAt' | 'attempts'>;
   }) => void;
-  onOpenPro: () => void;
   onShowToast: (msg: string) => void;
 }
 
@@ -59,11 +57,9 @@ function mapToVaultQuestionType(t: OfficialQuestion['type']): QuestionType {
 
 export function SamplePapersView({
   profile,
-  freeHandwritingScansLeft,
   onConsumeFreeScan,
   onSaveToVault,
   onRecordQuestionAttempt,
-  onOpenPro,
   onShowToast,
 }: SamplePapersViewProps) {
   const [viewMode, setViewMode] = useState<'papers' | 'top30' | 'syllabus'>('papers');
@@ -319,6 +315,26 @@ export function SamplePapersView({
                               if (chosen !== undefined) return;
                               setPickedOptions((prev) => ({ ...prev, [q.qNo]: opt }));
                               setShowAnswers((prev) => ({ ...prev, [q.qNo]: true }));
+                              onRecordQuestionAttempt({
+                                isCorrect: isRight,
+                                missed: isRight
+                                  ? undefined
+                                  : {
+                                      id: `${activePaper.id}-q${q.qNo}`,
+                                      subject: activePaper.subject,
+                                      topic: activePaper.title,
+                                      question: q.question,
+                                      correctAnswer: q.correctAnswer,
+                                      options: q.options,
+                                      correctIndex: q.options.indexOf(q.correctAnswer),
+                                      explanation: q.markingScheme.join(' '),
+                                    },
+                              });
+                              onShowToast(
+                                isRight
+                                  ? 'Correct! +10 XP'
+                                  : '+2 XP · Saved to Weak Spots'
+                              );
                             }}
                             className={`text-left px-3.5 py-2.5 min-h-[42px] rounded-xl border flex items-center justify-between gap-2 transition-colors cursor-pointer ${cls}`}
                           >
@@ -376,10 +392,7 @@ export function SamplePapersView({
                       officialAnswer={q.correctAnswer}
                       board={activePaper.board}
                       subject={activePaper.subject}
-                      isPro={profile.isPro}
-                      freeScansLeft={freeHandwritingScansLeft}
                       onConsumeFreeScan={onConsumeFreeScan}
-                      onOpenPro={onOpenPro}
                     />
                   )}
                 </div>
@@ -433,7 +446,7 @@ export function SamplePapersView({
             }`}
           >
             <Flame className="w-4 h-4" />
-            <span>{profile.isPro ? 'Top 30 Likely' : 'Top 30 Likely (Pro)'}</span>
+            <span>Top 30 Likely</span>
           </button>
           <button
             type="button"
@@ -453,11 +466,9 @@ export function SamplePapersView({
       {viewMode === 'top30' ? (
         <Top30QuestionsPanel
           profile={profile}
-          freeHandwritingScansLeft={freeHandwritingScansLeft}
           onConsumeFreeScan={onConsumeFreeScan}
           onRecordQuestionAttempt={onRecordQuestionAttempt}
           onSaveToVault={onSaveToVault}
-          onOpenPro={onOpenPro}
           onShowToast={onShowToast}
         />
       ) : viewMode === 'papers' ? (

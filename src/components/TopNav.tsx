@@ -56,7 +56,7 @@ export function TopNav({ view, onNavigate, isSignedIn, onOpenAuth }: TopNavProps
                 href="#pricing"
                 className="hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors whitespace-nowrap shrink-0"
               >
-                Pricing
+                All Free
               </a>
               <a
                 href="#faq"
@@ -158,20 +158,16 @@ export function TopNav({ view, onNavigate, isSignedIn, onOpenAuth }: TopNavProps
 export function WorkspaceQuickBar({
   xp,
   streakDays,
-  isPro,
   isDark,
   onToggleDark,
-  onOpenPro,
   onBackToLanding,
   classLevel,
   board,
 }: {
   xp: number;
   streakDays: number;
-  isPro: boolean;
   isDark: boolean;
   onToggleDark: () => void;
-  onOpenPro: () => void;
   onBackToLanding: () => void;
   classLevel: string;
   board: string;
@@ -213,19 +209,9 @@ export function WorkspaceQuickBar({
           >
             {isDark ? 'Light Mode' : 'Eye-Care Dark'}
           </button>
-          {!isPro ? (
-            <button
-              type="button"
-              onClick={onOpenPro}
-              className="px-3 py-1 rounded-lg bg-amber-500/15 text-amber-700 dark:text-amber-300 hover:bg-amber-500/25 transition-colors whitespace-nowrap shrink-0 cursor-pointer text-xs font-semibold"
-            >
-              Exam Pass (₹99)
-            </button>
-          ) : (
-            <span className="text-xs font-semibold text-amber-600 dark:text-amber-400">
-              Pro Active
-            </span>
-          )}
+          <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+            100% Free
+          </span>
         </div>
       </div>
     </div>

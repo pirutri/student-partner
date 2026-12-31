@@ -5,7 +5,6 @@ import {
   BookOpenCheck,
   FileText,
   Flame,
-  Lock,
   Pause,
   Play,
   RotateCcw,
@@ -27,9 +26,7 @@ interface DashboardViewProps {
   missedCount: number;
   missedQuestions: MissedQuestion[];
   vaultCount: number;
-  remainingFreeGenerations: number;
   onNavigate: (view: AppView) => void;
-  onOpenPro: () => void;
   onUpdateClassBoard: (classLevel: string, board: string) => void;
   onPomodoroComplete: () => void;
   onShowToast: (msg: string) => void;
@@ -46,9 +43,7 @@ export function DashboardView({
   accuracy,
   missedCount,
   vaultCount,
-  remainingFreeGenerations,
   onNavigate,
-  onOpenPro,
   onUpdateClassBoard,
   onPomodoroComplete,
   onShowToast,
@@ -102,9 +97,7 @@ export function DashboardView({
             Welcome back, {profile.name}
           </h1>
           <p className="mt-1.5 text-sm sm:text-base text-slate-600 dark:text-slate-400">
-            {profile.isPro
-              ? 'Exam Pass Active · Unlimited Board Examiner scans, Top 30 Likely mode & mock papers ready.'
-              : `${remainingFreeGenerations} free AI generations left today · Get a one-time Exam Pass anytime.`}
+            100% Free for All Students · Live XP (+10 correct / +2 attempt), streaks & Weak-Area Coach enabled.
           </p>
         </div>
 
@@ -274,33 +267,26 @@ export function DashboardView({
             </div>
           </div>
 
-          {/* Pro Tools Row */}
+          {/* Free Exam Suite Row */}
           <div className="pt-2">
             <div className="flex items-center justify-between gap-4">
               <h2 className="font-display font-bold text-xl text-slate-900 dark:text-white">
-                Pro Exam Suite
+                Full Exam Suite
               </h2>
-              {!profile.isPro && (
-                <button
-                  type="button"
-                  onClick={onOpenPro}
-                  className="text-xs font-semibold text-amber-600 dark:text-amber-400 hover:underline cursor-pointer"
-                >
-                  Unlock all (₹99 pass)
-                </button>
-              )}
+              <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                100% Free · Unlocked
+              </span>
             </div>
             <div className="mt-4 grid sm:grid-cols-2 gap-4">
               <button
                 type="button"
-                onClick={() => (profile.isPro ? onNavigate('mock') : onOpenPro())}
-                className="text-left rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 hover:border-amber-400 transition-colors cursor-pointer"
+                onClick={() => onNavigate('mock')}
+                className="text-left rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 hover:border-indigo-400 transition-colors cursor-pointer"
               >
                 <div className="flex items-center justify-between gap-2 text-xs font-semibold">
-                  <span className="text-amber-600 dark:text-amber-400">
+                  <span className="text-indigo-600 dark:text-indigo-400">
                     Full-Length Mock Builder
                   </span>
-                  {!profile.isPro && <Lock className="w-3.5 h-3.5 text-slate-400" />}
                 </div>
                 <p className="mt-2 font-semibold text-slate-900 dark:text-white">
                   40 & 80-mark printable board papers
@@ -312,14 +298,13 @@ export function DashboardView({
 
               <button
                 type="button"
-                onClick={() => (profile.isPro ? onNavigate('coach') : onOpenPro())}
-                className="text-left rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 hover:border-amber-400 transition-colors cursor-pointer"
+                onClick={() => onNavigate('coach')}
+                className="text-left rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 hover:border-indigo-400 transition-colors cursor-pointer"
               >
                 <div className="flex items-center justify-between gap-2 text-xs font-semibold">
-                  <span className="text-amber-600 dark:text-amber-400">
+                  <span className="text-indigo-600 dark:text-indigo-400">
                     AI Weak-Area Coach
                   </span>
-                  {!profile.isPro && <Lock className="w-3.5 h-3.5 text-slate-400" />}
                 </div>
                 <p className="mt-2 font-semibold text-slate-900 dark:text-white">
                   Daily 5-min weak-spot drills

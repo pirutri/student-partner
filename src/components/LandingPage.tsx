@@ -4,12 +4,15 @@ import {
   BookOpen,
   Check,
   ChevronDown,
-  Crown,
   Loader2,
   Moon,
   Sun,
-  X,
 } from 'lucide-react';
+import {
+  generateRandomSeed,
+  makeSeenChapterKey,
+  useProgress,
+} from '../context/ProgressContext';
 import { DEMO_TOPICS, FAQ_ITEMS } from '../data/curriculum';
 import { studyApi } from '../services/api';
 import { fireCelebrationConfetti } from '../hooks/useStudyStore';
@@ -26,7 +29,6 @@ interface LandingPageProps {
   isDark: boolean;
   onToggleDark: () => void;
   onNavigate: (view: AppView) => void;
-  onOpenPro: () => void;
   onOpenAuth: () => void;
   onRecordQuestionAttempt: (opts: {
     isCorrect: boolean;
@@ -39,11 +41,11 @@ export function LandingPage({
   isDark,
   onToggleDark,
   onNavigate,
-  onOpenPro,
   onOpenAuth,
   onRecordQuestionAttempt,
   onShowToast,
 }: LandingPageProps) {
+  const { getSeenQuestions, recordSeenQuestions } = useProgress();
   const { activeSession } = useMasterSyllabus();
   const [selectedTopic, setSelectedTopic] = useState(DEMO_TOPICS[0]);
   const [customParagraph, setCustomParagraph] = useState(DEMO_TOPICS[0].snippet);
@@ -61,6 +63,12 @@ export function LandingPage({
     setSelectedAnswers({});
     setRevealedAnswers({});
     try {
+      const chapterKey = makeSeenChapterKey(
+        'CBSE',
+        selectedTopic.classLevel,
+        selectedTopic.subject,
+        selectedTopic.chapter
+      );
       const result = await studyApi.generateQuestions({
         classLevel: selectedTopic.classLevel,
         board: 'CBSE',
@@ -68,7 +76,15 @@ export function LandingPage({
         chapter: selectedTopic.chapter,
         sourceText: customParagraph,
         mode: 'demo',
+        seenQuestions: getSeenQuestions(chapterKey),
+        randomSeed: generateRandomSeed(),
       });
+      if (Array.isArray(result.questions) && result.questions.length > 0) {
+        recordSeenQuestions(
+          chapterKey,
+          result.questions.map((q) => q.question)
+        );
+      }
       setDemoPaper(result);
     } catch (err) {
       setDemoError(err instanceof Error ? err.message : 'Unable to generate questions right now.');
@@ -101,7 +117,7 @@ export function LandingPage({
       fireCelebrationConfetti();
       onShowToast('Correct! +10 XP');
     } else {
-      onShowToast('Saved to Weak Spots in Study Vault');
+      onShowToast('+2 XP · Saved to Weak Spots');
     }
   };
 
@@ -157,8 +173,8 @@ export function LandingPage({
                 rapid-fire mode
               </span>
               <span>
-                <strong className="font-mono tabular-nums text-slate-900 dark:text-white">₹99</strong>{' '}
-                one-time exam pass
+                <strong className="font-mono tabular-nums text-emerald-600 dark:text-emerald-400">100% Free</strong>{' '}
+                no paywalls
               </span>
             </div>
           </div>
@@ -458,7 +474,7 @@ export function LandingPage({
         </div>
       </section>
 
-      {/* Free vs Pro Comparison Table */}
+      {/* 100% Free Features Table */}
       <section
         id="pricing"
         className="border-y border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60"
@@ -466,74 +482,56 @@ export function LandingPage({
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-16 lg:py-24">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div className="max-w-xl">
-              <p className="text-sm font-medium text-amber-600 dark:text-amber-400">
-                Simple student pricing
+              <p className="text-sm font-medium text-emerald-600 dark:text-emerald-400">
+                100% Free for All Students
               </p>
               <h2 className="mt-2 font-display font-bold text-3xl sm:text-4xl tracking-tight text-slate-900 dark:text-white">
-                Free to start. Pro when exams get serious.
+                Every exam tool unlocked. Zero paywalls.
               </h2>
             </div>
             <button
               type="button"
-              onClick={onOpenPro}
-              className="inline-flex items-center justify-center gap-2 px-5 py-3 min-h-[44px] rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-sm font-bold transition-colors cursor-pointer whitespace-nowrap self-start sm:self-auto"
+              onClick={() => onNavigate('dashboard')}
+              className="inline-flex items-center justify-center gap-2 px-5 py-3 min-h-[44px] rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold transition-colors cursor-pointer whitespace-nowrap self-start sm:self-auto"
             >
-              <Crown className="w-4 h-4" />
-              <span>Get Exam Pass (from ₹99)</span>
+              <span>Start Studying Free</span>
+              <ArrowRight className="w-4 h-4" />
             </button>
           </div>
 
           <div className="mt-10 overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950">
-            <table className="w-full text-left border-collapse min-w-[540px]">
+            <table className="w-full text-left border-collapse min-w-[460px]">
               <thead>
                 <tr className="border-b border-slate-200 dark:border-slate-800 text-sm">
                   <th className="py-4 px-6 font-semibold text-slate-700 dark:text-slate-300">
                     Feature
                   </th>
-                  <th className="py-4 px-6 font-semibold text-slate-900 dark:text-white">
-                    Free <span className="font-mono font-normal text-slate-500">(₹0)</span>
-                  </th>
-                  <th className="py-4 px-6 font-semibold text-indigo-600 dark:text-indigo-400">
-                    One-Time Exam Pass{' '}
-                    <span className="font-mono font-normal">(₹99 / ₹199)</span>
+                  <th className="py-4 px-6 font-semibold text-emerald-600 dark:text-emerald-400">
+                    Included Free
                   </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200/80 dark:divide-slate-800/80 text-sm">
                 {[
-                  ['Board Examiner Handwritten Answer Grader', '1 free trial scan', 'Unlimited scans'],
-                  ['Top 30 Most Likely 2026-27 Exam Questions', false, true],
-                  ['AI Exam Question & Cheat Sheet Generations', '5 per day', 'Unlimited daily'],
-                  ['60-Second Rapid Fire & Flashcard Swipe', true, true],
-                  ['Sample Paper Hub & 25-Min Focus Timer', true, true],
-                  ['AI Study Vault (Folders & Instant Search)', 'Up to 10 items', 'Unlimited organized vault'],
-                  ['Full-Length 40 & 80-Mark Printable Mock Papers', false, true],
-                  ['Personal AI Weak-Area Coach (Daily 5-Min Drills)', false, true],
-                ].map(([label, free, pro]) => (
+                  ['Board Examiner Handwritten Answer Grader', 'Unlimited scans'],
+                  ['Top 30 Most Likely 2026-27 Exam Questions', true],
+                  ['Adaptive Exam Trainer (Auto Level-Up + NCERT Hints)', true],
+                  ['AI Exam Question & Cheat Sheet Generations', 'Unlimited daily'],
+                  ['Syllabus-Locked 60-Second Rapid Fire & Flashcards', true],
+                  ['Sample Paper Hub & Real CBT Exam Simulator', true],
+                  ['AI Study Vault (Unlimited Folders & Search)', true],
+                  ['Full-Length 40 & 80-Mark Printable Mock Papers', true],
+                  ['Personal AI Weak-Area Coach (Daily 5-Min Drills)', true],
+                ].map(([label, included]) => (
                   <tr key={String(label)}>
                     <td className="py-4 px-6 font-medium text-slate-800 dark:text-slate-200">
                       {label}
                     </td>
-                    <td className="py-4 px-6 text-slate-600 dark:text-slate-400">
-                      {typeof free === 'boolean' ? (
-                        free ? (
-                          <Check className="w-4 h-4 text-emerald-500" aria-label="Included" />
-                        ) : (
-                          <X className="w-4 h-4 text-slate-300 dark:text-slate-600" aria-label="Not included" />
-                        )
-                      ) : (
-                        free
-                      )}
-                    </td>
                     <td className="py-4 px-6 font-medium text-slate-900 dark:text-white">
-                      {typeof pro === 'boolean' ? (
-                        pro ? (
-                          <Check className="w-4 h-4 text-emerald-500" aria-label="Included" />
-                        ) : (
-                          <X className="w-4 h-4 text-slate-400" aria-label="Not included" />
-                        )
+                      {typeof included === 'boolean' ? (
+                        <Check className="w-4 h-4 text-emerald-500" aria-label="Included" />
                       ) : (
-                        pro
+                        included
                       )}
                     </td>
                   </tr>

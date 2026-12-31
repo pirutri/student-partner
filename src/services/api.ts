@@ -1,9 +1,12 @@
 import type {
+  AdaptiveDifficulty,
+  AdaptiveQuestion,
   CheatSheet,
   FileAttachment,
   FlashcardDeck,
   GeneratedPaper,
   MissedQuestion,
+  RapidFireApiQuestion,
   WeakDrill,
 } from '../types/study';
 
@@ -17,6 +20,10 @@ export interface GenerateQuestionsPayload {
   difficulty?: 'Easy' | 'Moderate' | 'Hard' | 'Mixed';
   totalMarks?: number;
   attachment?: FileAttachment | null;
+  seenQuestions?: string[];
+  randomSeed?: string;
+  allowedChapters?: string[];
+  deletedTopics?: string[];
 }
 
 export interface GenerateCheatSheetPayload {
@@ -88,6 +95,34 @@ export const studyApi = {
     classLevel?: string
   ): Promise<WeakDrill> {
     return postJson<WeakDrill>('/api/weak-area-drill', { missedQuestions, board, classLevel });
+  },
+
+  generateRapidFire(payload: {
+    board: string;
+    classLevel: string;
+    subject: string;
+    chapter?: string;
+    allowedChapters: string[];
+    deletedTopics: string[];
+    seenQuestions?: string[];
+    randomSeed?: string;
+  }): Promise<{ questions: RapidFireApiQuestion[]; session: string }> {
+    return postJson('/api/rapid-fire', payload);
+  },
+
+  generateAdaptiveQuestion(payload: {
+    board: string;
+    classLevel: string;
+    subject: string;
+    chapter?: string;
+    allowedChapters: string[];
+    deletedTopics: string[];
+    difficulty: AdaptiveDifficulty;
+    focusConcept?: string;
+    seenQuestions?: string[];
+    randomSeed?: string;
+  }): Promise<AdaptiveQuestion> {
+    return postJson('/api/adaptive-question', payload);
   },
 
   gradeHandwriting(payload: {

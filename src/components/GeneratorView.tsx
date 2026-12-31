@@ -5,11 +5,15 @@ import {
   FileUp,
   Flame,
   Loader2,
-  Lock,
   Printer,
   Trash2,
   XCircle,
 } from 'lucide-react';
+import {
+  generateRandomSeed,
+  makeSeenChapterKey,
+  useProgress,
+} from '../context/ProgressContext';
 import { useMasterSyllabus } from '../hooks/useMasterSyllabus';
 import { fireCelebrationConfetti } from '../hooks/useStudyStore';
 import { studyApi } from '../services/api';
@@ -29,9 +33,6 @@ import { PrintableBoardPaper } from './PrintableBoardPaper';
 interface GeneratorViewProps {
   initialTab: 'questions' | 'cheatsheet' | 'top30' | 'mock';
   profile: StudentProfile;
-  remainingFreeGenerations: number;
-  freeHandwritingScansLeft: number;
-  canGenerate: () => boolean;
   onConsumeGeneration: () => void;
   onConsumeFreeScan: () => void;
   onRecordQuestionAttempt: (opts: {
@@ -39,23 +40,19 @@ interface GeneratorViewProps {
     missed?: Omit<MissedQuestion, 'missedAt' | 'attempts'>;
   }) => void;
   onSaveToVault: (item: Omit<VaultItem, 'id' | 'createdAt'>) => void;
-  onOpenPro: () => void;
   onShowToast: (msg: string) => void;
 }
 
 export function GeneratorView({
   initialTab,
   profile,
-  remainingFreeGenerations,
-  freeHandwritingScansLeft,
-  canGenerate,
   onConsumeGeneration,
   onConsumeFreeScan,
   onRecordQuestionAttempt,
   onSaveToVault,
-  onOpenPro,
   onShowToast,
 }: GeneratorViewProps) {
+  const { getSeenQuestions, recordSeenQuestions } = useProgress();
   const {
     boards,
     classes,
@@ -160,16 +157,6 @@ export function GeneratorView({
   };
 
   const handleGenerate = async () => {
-    if ((tab === 'mock' || tab === 'top30') && !profile.isPro) {
-      onOpenPro();
-      return;
-    }
-    if (!canGenerate()) {
-      onOpenPro();
-      onShowToast('Daily free generation limit reached. Unlock an Exam Pass for unlimited access.');
-      return;
-    }
-
     const activeTopic = customTopic.trim() || chapter;
     if (!activeTopic && !sourceText.trim() && !attachment) {
       setError('Choose a chapter, paste notes, or attach a PDF/photo.');
@@ -197,6 +184,7 @@ export function GeneratorView({
         onConsumeGeneration();
         onShowToast('Cheat sheet ready!');
       } else {
+        const chapterKey = makeSeenChapterKey(board, classLevel, subject, activeTopic || subject);
         const res = await studyApi.generateQuestions({
           classLevel,
           board,
@@ -214,7 +202,17 @@ export function GeneratorView({
               : 'practice',
           totalMarks: tab === 'top30' ? 60 : tab === 'mock' ? mockMarks : 15,
           attachment,
+          allowedChapters: chapters,
+          deletedTopics,
+          seenQuestions: getSeenQuestions(chapterKey),
+          randomSeed: generateRandomSeed(),
         });
+        if (Array.isArray(res.questions) && res.questions.length > 0) {
+          recordSeenQuestions(
+            chapterKey,
+            res.questions.map((q) => q.question)
+          );
+        }
         setPaper(res);
         setCheatSheet(null);
         onConsumeGeneration();
@@ -258,7 +256,7 @@ export function GeneratorView({
     if (isCorrect) {
       onShowToast('Correct! +10 XP');
     } else {
-      onShowToast('Saved to Weak Spots in Study Vault');
+      onShowToast('+2 XP · Saved to Weak Spots');
     }
 
     if (paper) {
@@ -320,11 +318,8 @@ export function GeneratorView({
           {[
             { id: 'questions' as const, label: 'Exam Questions' },
             { id: 'cheatsheet' as const, label: 'Cheat Sheet' },
-            {
-              id: 'top30' as const,
-              label: profile.isPro ? 'Top 30 Likely' : 'Top 30 Likely (Pro)',
-            },
-            { id: 'mock' as const, label: profile.isPro ? 'Mock Paper' : 'Mock Paper (Pro)' },
+            { id: 'top30' as const, label: 'Top 30 Likely' },
+            { id: 'mock' as const, label: 'Mock Paper' },
           ].map((t) => (
             <button
               key={t.id}
@@ -536,11 +531,9 @@ export function GeneratorView({
           </div>
 
           <div className="flex items-center gap-3">
-            {!profile.isPro && (
-              <span className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-                {remainingFreeGenerations} left today
-              </span>
-            )}
+            <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+              100% Free · Unlimited
+            </span>
             <button
               type="button"
               onClick={handleGenerate}
@@ -549,8 +542,6 @@ export function GeneratorView({
             >
               {loading ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (tab === 'mock' || tab === 'top30') && !profile.isPro ? (
-                <Lock className="w-4 h-4" />
               ) : tab === 'top30' ? (
                 <Flame className="w-4 h-4" />
               ) : null}
@@ -562,13 +553,9 @@ export function GeneratorView({
                   : tab === 'cheatsheet'
                   ? 'Create Cheat Sheet'
                   : tab === 'top30'
-                  ? profile.isPro
-                    ? 'Generate Top 30 Likely Questions'
-                    : 'Unlock Top 30 Mode (₹99 Pass)'
+                  ? 'Generate Top 30 Likely Questions'
                   : tab === 'mock'
-                  ? profile.isPro
-                    ? `Build ${mockMarks}-Mark Paper`
-                    : 'Unlock Mock Builder (₹99 Pass)'
+                  ? `Build ${mockMarks}-Mark Paper`
                   : 'Generate Questions'}
               </span>
             </button>
@@ -770,10 +757,7 @@ export function GeneratorView({
                       officialAnswer={q.answer}
                       board={paper.meta?.board || board}
                       subject={paper.meta?.subject || subject}
-                      isPro={profile.isPro}
-                      freeScansLeft={freeHandwritingScansLeft}
                       onConsumeFreeScan={onConsumeFreeScan}
-                      onOpenPro={onOpenPro}
                     />
                   )}
                 </div>

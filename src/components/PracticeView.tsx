@@ -1,34 +1,45 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowUpRight,
+  BookOpen,
   Check,
   CheckCircle2,
+  Lightbulb,
   Loader2,
-  Lock,
   RotateCcw,
   Sparkles,
   ThumbsDown,
   ThumbsUp,
   Timer,
   Trash2,
+  TrendingUp,
   XCircle,
   Zap,
 } from 'lucide-react';
+import {
+  generateRandomSeed,
+  makeSeenChapterKey,
+  useProgress,
+} from '../context/ProgressContext';
 import { RAPID_FIRE_BANK, STARTER_FLASHCARDS } from '../data/curriculum';
 import { useMasterSyllabus } from '../hooks/useMasterSyllabus';
 import { fireCelebrationConfetti } from '../hooks/useStudyStore';
 import { studyApi } from '../services/api';
 import type {
+  AdaptiveDifficulty,
+  AdaptiveQuestion,
   ExamQuestion,
   Flashcard,
   GeneratedPaper,
   MissedQuestion,
+  RapidFireApiQuestion,
   StudentProfile,
   WeakDrill,
 } from '../types/study';
 import { SyllabusBadge } from './SyllabusBadge';
 
 interface PracticeViewProps {
-  initialTab: 'rapid' | 'drills' | 'flashcards' | 'coach';
+  initialTab: 'rapid' | 'adaptive' | 'drills' | 'flashcards' | 'coach';
   profile: StudentProfile;
   missedQuestions: MissedQuestion[];
   onRecordQuestionAttempt: (opts: {
@@ -37,7 +48,6 @@ interface PracticeViewProps {
   }) => void;
   onRecordRapidFireScore: (score: number) => void;
   onClearMissed: (id: string) => void;
-  onOpenPro: () => void;
   onShowToast: (msg: string) => void;
 }
 
@@ -48,9 +58,9 @@ export function PracticeView({
   onRecordQuestionAttempt,
   onRecordRapidFireScore,
   onClearMissed,
-  onOpenPro,
   onShowToast,
 }: PracticeViewProps) {
+  const { getSeenQuestions, recordSeenQuestions } = useProgress();
   const {
     boards,
     classes,
@@ -61,7 +71,9 @@ export function PracticeView({
     getDeletedTopics,
     getSubjectEntry,
   } = useMasterSyllabus();
-  const [tab, setTab] = useState<'rapid' | 'drills' | 'flashcards' | 'coach'>(initialTab);
+  const [tab, setTab] = useState<'rapid' | 'adaptive' | 'drills' | 'flashcards' | 'coach'>(
+    initialTab
+  );
 
   // Dynamic syllabus selector state (shared across Rapid Fire, Topic Drills & Flashcards)
   const [selBoard, setSelBoard] = useState(() => normalizeBoard(profile.board));
@@ -99,9 +111,11 @@ export function PracticeView({
   const [topicDrillAnswers, setTopicDrillAnswers] = useState<Record<string, number>>({});
   const [topicDrillRevealed, setTopicDrillRevealed] = useState<Record<string, boolean>>({});
 
-  // Rapid Fire state
+  // Rapid Fire state (syllabus-locked to 2026-27 masterSyllabus)
   const [rfActive, setRfActive] = useState(false);
   const [rfFinished, setRfFinished] = useState(false);
+  const [rfLoading, setRfLoading] = useState(false);
+  const [rfError, setRfError] = useState<string | null>(null);
   const [rfTime, setRfTime] = useState(60);
   const [rfIndex, setRfIndex] = useState(0);
   const [rfScore, setRfScore] = useState(0);
@@ -109,7 +123,18 @@ export function PracticeView({
   const [rfAnswered, setRfAnswered] = useState(0);
   const [rfCorrect, setRfCorrect] = useState(0);
   const [rfFeedback, setRfFeedback] = useState<'correct' | 'wrong' | null>(null);
-  const [rfDeck, setRfDeck] = useState(RAPID_FIRE_BANK);
+  const [rfDeck, setRfDeck] = useState<RapidFireApiQuestion[]>([]);
+  const [rfSourceLabel, setRfSourceLabel] = useState<string>('');
+
+  // Adaptive Exam Trainer state
+  const [adpDifficulty, setAdpDifficulty] = useState<AdaptiveDifficulty>('Standard');
+  const [adpStreak, setAdpStreak] = useState(0);
+  const [adpQuestion, setAdpQuestion] = useState<AdaptiveQuestion | null>(null);
+  const [adpPicked, setAdpPicked] = useState<number | null>(null);
+  const [adpLoading, setAdpLoading] = useState(false);
+  const [adpError, setAdpError] = useState<string | null>(null);
+  const [adpFocusConcept, setAdpFocusConcept] = useState<string>('');
+  const [adpStats, setAdpStats] = useState({ answered: 0, correct: 0, promoted: 0 });
 
   // Flashcards state
   const [cards, setCards] = useState<Flashcard[]>(STARTER_FLASHCARDS);
@@ -157,24 +182,200 @@ export function PracticeView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rfFinished]);
 
-  const startRapidFire = () => {
-    const matched = RAPID_FIRE_BANK.filter(
-      (q) =>
-        q.subject.toLowerCase().includes(selSubject.toLowerCase().split(' ')[0]) ||
-        q.classLevel === selClass
+  const chapterKey = useMemo(
+    () => makeSeenChapterKey(selBoard, selClass, selSubject, selChapter || selSubject),
+    [selBoard, selClass, selSubject, selChapter]
+  );
+
+  const buildSafeFallbackDeck = (): RapidFireApiQuestion[] => {
+    const blockedLower = deletedTopics
+      .map((t) => t.toLowerCase().trim())
+      .filter((t) => t.length >= 4);
+    const subjToken = selSubject.toLowerCase().split(' ')[0];
+
+    const isAllowed = (text: string) => {
+      const lower = text.toLowerCase();
+      return !blockedLower.some((b) => lower.includes(b));
+    };
+
+    const allowedPool = RAPID_FIRE_BANK.filter(
+      (q) => isAllowed(`${q.topic} ${q.question} ${q.explanation}`)
     );
-    const sourcePool = matched.length >= 4 ? matched : RAPID_FIRE_BANK;
-    const shuffled = [...sourcePool].sort(() => Math.random() - 0.5);
-    setRfDeck(shuffled);
-    setRfIndex(0);
-    setRfScore(0);
-    setRfCombo(0);
-    setRfAnswered(0);
-    setRfCorrect(0);
-    setRfTime(60);
-    setRfFeedback(null);
+    const matched = allowedPool.filter(
+      (q) =>
+        q.subject.toLowerCase().includes(subjToken) && q.classLevel === selClass
+    );
+    const subjectMatched = allowedPool.filter((q) =>
+      q.subject.toLowerCase().includes(subjToken)
+    );
+    const sourcePool =
+      matched.length >= 4
+        ? matched
+        : subjectMatched.length >= 4
+        ? subjectMatched
+        : allowedPool.length > 0
+        ? allowedPool
+        : RAPID_FIRE_BANK;
+    return [...sourcePool].sort(() => Math.random() - 0.5).map((q) => ({
+      ...q,
+      chapter: selChapter || q.topic,
+    }));
+  };
+
+  const startRapidFire = async () => {
+    setRfLoading(true);
+    setRfError(null);
     setRfFinished(false);
-    setRfActive(true);
+    setRfFeedback(null);
+
+    try {
+      const res = await studyApi.generateRapidFire({
+        board: selBoard,
+        classLevel: selClass,
+        subject: selSubject,
+        chapter: selChapter || selSubject,
+        allowedChapters: chapters,
+        deletedTopics,
+        seenQuestions: getSeenQuestions(chapterKey),
+        randomSeed: generateRandomSeed(),
+      });
+
+      const validQuestions = Array.isArray(res.questions)
+        ? res.questions.filter(
+            (q) => q && typeof q.question === 'string' && Array.isArray(q.options) && q.options.length >= 2
+          )
+        : [];
+
+      if (validQuestions.length > 0) {
+        recordSeenQuestions(
+          chapterKey,
+          validQuestions.map((q) => q.question)
+        );
+        setRfDeck(validQuestions);
+        setRfSourceLabel(`${selBoard} ${selClass} · ${selChapter || selSubject} (${res.session || activeSession})`);
+      } else {
+        setRfDeck(buildSafeFallbackDeck());
+        setRfSourceLabel(`${selBoard} ${selClass} · Safe Syllabus Bank`);
+      }
+    } catch (err) {
+      setRfError(
+        err instanceof Error
+          ? `${err.message} Loaded safe offline questions instead.`
+          : 'Loaded safe offline questions.'
+      );
+      setRfDeck(buildSafeFallbackDeck());
+      setRfSourceLabel(`${selBoard} ${selClass} · Safe Offline Bank`);
+    } finally {
+      setRfIndex(0);
+      setRfScore(0);
+      setRfCombo(0);
+      setRfAnswered(0);
+      setRfCorrect(0);
+      setRfTime(60);
+      setRfLoading(false);
+      setRfActive(true);
+    }
+  };
+
+  const fetchAdaptiveQuestion = async (
+    targetDifficulty: AdaptiveDifficulty = adpDifficulty,
+    focusConcept?: string
+  ) => {
+    setAdpLoading(true);
+    setAdpError(null);
+    setAdpPicked(null);
+    try {
+      const res = await studyApi.generateAdaptiveQuestion({
+        board: selBoard,
+        classLevel: selClass,
+        subject: selSubject,
+        chapter: selChapter || selSubject,
+        allowedChapters: chapters,
+        deletedTopics,
+        difficulty: targetDifficulty,
+        focusConcept: focusConcept || undefined,
+        seenQuestions: getSeenQuestions(chapterKey),
+        randomSeed: generateRandomSeed(),
+      });
+      recordSeenQuestions(chapterKey, [res.question]);
+      setAdpDifficulty(targetDifficulty);
+      setAdpFocusConcept(focusConcept || '');
+      setAdpQuestion(res);
+    } catch (err) {
+      setAdpError(
+        err instanceof Error
+          ? err.message
+          : 'Could not load an adaptive question right now. Please try again.'
+      );
+    } finally {
+      setAdpLoading(false);
+    }
+  };
+
+  const handleAdaptivePick = (optIdx: number) => {
+    if (!adpQuestion || adpPicked !== null) return;
+    const isCorrect = optIdx === adpQuestion.correctIndex;
+    setAdpPicked(optIdx);
+
+    onRecordQuestionAttempt({
+      isCorrect,
+      missed: isCorrect
+        ? undefined
+        : {
+            id: adpQuestion.id,
+            subject: selSubject,
+            topic: adpQuestion.topic || selChapter || 'Adaptive Trainer',
+            question: adpQuestion.question,
+            correctAnswer: adpQuestion.options[adpQuestion.correctIndex] || '',
+            options: adpQuestion.options,
+            correctIndex: adpQuestion.correctIndex,
+            explanation: `${adpQuestion.ncertHint} Rule/Formula: ${adpQuestion.keyRuleOrFormula}. ${adpQuestion.explanation}`,
+          },
+    });
+
+    if (isCorrect) {
+      const nextStreak = adpStreak + 1;
+      let promoted = false;
+      let nextDiff = adpDifficulty;
+
+      if (nextStreak >= 2) {
+        if (adpDifficulty === 'Foundation') {
+          nextDiff = 'Standard';
+          promoted = true;
+        } else if (adpDifficulty === 'Standard') {
+          nextDiff = 'Competency / HOTS';
+          promoted = true;
+        }
+      }
+
+      if (promoted) {
+        setAdpDifficulty(nextDiff);
+        setAdpStreak(0);
+        setAdpStats((s) => ({
+          answered: s.answered + 1,
+          correct: s.correct + 1,
+          promoted: s.promoted + 1,
+        }));
+        fireCelebrationConfetti();
+        onShowToast(`Level Up! Promoted to ${nextDiff} · +10 XP`);
+      } else {
+        setAdpStreak(nextStreak);
+        setAdpStats((s) => ({
+          ...s,
+          answered: s.answered + 1,
+          correct: s.correct + 1,
+        }));
+        onShowToast(
+          adpDifficulty === 'Competency / HOTS'
+            ? 'Correct at HOTS level! +10 XP'
+            : `Correct! +10 XP · ${2 - nextStreak} more to level up`
+        );
+      }
+    } else {
+      setAdpStreak(0);
+      setAdpStats((s) => ({ ...s, answered: s.answered + 1 }));
+      onShowToast('+2 XP · Concept hint unlocked & saved to Weak Spots');
+    }
   };
 
   const handleGenerateTopicDrill = async () => {
@@ -190,9 +391,19 @@ export function PracticeView({
         chapter: selChapter || selSubject,
         mode: 'topic_drill',
         difficulty: 'Mixed',
+        allowedChapters: chapters,
+        deletedTopics,
+        seenQuestions: getSeenQuestions(chapterKey),
+        randomSeed: generateRandomSeed(),
       });
+      if (Array.isArray(res.questions) && res.questions.length > 0) {
+        recordSeenQuestions(
+          chapterKey,
+          res.questions.map((q) => q.question)
+        );
+      }
       setTopicDrill(res);
-      onShowToast('10-question competency Topic Drill ready!');
+      onShowToast('10 fresh competency questions ready!');
     } catch (err) {
       setTopicDrillError(err instanceof Error ? err.message : 'Unable to generate topic drill.');
     } finally {
@@ -223,12 +434,12 @@ export function PracticeView({
     if (right) {
       onShowToast('Correct! +10 XP');
     } else {
-      onShowToast('Saved to Weak Spots in Study Vault');
+      onShowToast('+2 XP · Saved to Weak Spots');
     }
   };
 
   const answerRapidFire = (optIdx: number) => {
-    if (!rfActive || rfFeedback) return;
+    if (!rfActive || rfFeedback || rfDeck.length === 0) return;
     const current = rfDeck[rfIndex % rfDeck.length];
     const right = optIdx === current.correctIndex;
     setRfAnswered((a) => a + 1);
@@ -247,10 +458,10 @@ export function PracticeView({
         isCorrect: false,
         missed: {
           id: current.id,
-          subject: current.subject,
-          topic: current.topic,
+          subject: current.subject || selSubject,
+          topic: current.topic || current.chapter || selChapter || selSubject,
           question: current.question,
-          correctAnswer: current.options[current.correctIndex],
+          correctAnswer: current.options[current.correctIndex] || '',
           options: current.options,
           correctIndex: current.correctIndex,
           explanation: current.explanation,
@@ -311,10 +522,6 @@ export function PracticeView({
   };
 
   const handleStartWeakDrill = async () => {
-    if (!profile.isPro) {
-      onOpenPro();
-      return;
-    }
     if (missedQuestions.length === 0) return;
     setDrillLoading(true);
     setDrillError(null);
@@ -353,11 +560,11 @@ export function PracticeView({
       fireCelebrationConfetti();
       onShowToast('Nailed it! +10 XP');
     } else {
-      onShowToast('Keep practicing — review the explanation below.');
+      onShowToast('+2 XP · Review the explanation below.');
     }
   };
 
-  const activeRfQ = rfDeck[rfIndex % rfDeck.length];
+  const activeRfQ = rfDeck.length > 0 ? rfDeck[rfIndex % rfDeck.length] : null;
   const activeCard = cards[cardIdx];
 
   return (
@@ -381,9 +588,10 @@ export function PracticeView({
         <div className="flex max-w-full overflow-x-auto whitespace-nowrap items-center gap-1 p-1 bg-slate-200/70 dark:bg-slate-800 rounded-xl self-start">
           {[
             { id: 'rapid' as const, label: '60s Rapid Fire' },
+            { id: 'adaptive' as const, label: 'Adaptive Trainer' },
             { id: 'drills' as const, label: 'Topic Drills' },
             { id: 'flashcards' as const, label: 'Flashcards' },
-            { id: 'coach' as const, label: profile.isPro ? 'Weak-Area Coach' : 'Coach (Pro)' },
+            { id: 'coach' as const, label: 'Weak-Area Coach' },
           ].map((t) => (
             <button
               key={t.id}
@@ -483,6 +691,256 @@ export function PracticeView({
           </p>
         )}
       </div>
+
+      {/* Adaptive Exam Trainer Mode */}
+      {tab === 'adaptive' && (
+        <div className="space-y-5">
+          <div className="rounded-3xl border border-indigo-200/80 dark:border-indigo-900/70 bg-white dark:bg-slate-900 p-6 sm:p-8 space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-5 border-b border-slate-200 dark:border-slate-800">
+              <div className="space-y-1.5">
+                <div className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-600 dark:text-indigo-400">
+                  <TrendingUp className="w-4 h-4" />
+                  <span>Adaptive Exam Trainer · 100% Free</span>
+                </div>
+                <h2 className="font-display font-extrabold text-2xl text-slate-900 dark:text-white">
+                  {selChapter || selSubject} — Smart Level-Up Training
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 max-w-2xl">
+                  Get <strong className="text-emerald-600 dark:text-emerald-400">2 right in a row</strong>{' '}
+                  to automatically jump to CBSE Competency / HOTS level. Get one wrong and receive
+                  an NCERT concept hint, the exact rule/formula, and a similar practice question.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap gap-2 text-xs font-mono tabular-nums shrink-0">
+                <div className="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200">
+                  Streak: <strong className="text-amber-600 dark:text-amber-400">{adpStreak}/2</strong>
+                </div>
+                <div className="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200">
+                  Score: <strong className="text-emerald-600 dark:text-emerald-400">{adpStats.correct}/{adpStats.answered}</strong>
+                </div>
+                {adpStats.promoted > 0 && (
+                  <div className="px-3 py-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-semibold">
+                    {adpStats.promoted}× Level Up
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-xs font-medium text-slate-500 dark:text-slate-400 mr-1">
+                  Level:
+                </span>
+                {(['Foundation', 'Standard', 'Competency / HOTS'] as AdaptiveDifficulty[]).map(
+                  (lvl) => {
+                    const active = adpDifficulty === lvl;
+                    return (
+                      <button
+                        key={lvl}
+                        type="button"
+                        onClick={() => {
+                          setAdpDifficulty(lvl);
+                          setAdpStreak(0);
+                        }}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                          active
+                            ? lvl === 'Competency / HOTS'
+                              ? 'bg-amber-500 text-slate-950'
+                              : 'bg-indigo-600 text-white'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                        }`}
+                      >
+                        {lvl}
+                      </button>
+                    );
+                  }
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => fetchAdaptiveQuestion(adpDifficulty, '')}
+                disabled={adpLoading}
+                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-[42px] rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-sm font-semibold cursor-pointer whitespace-nowrap"
+              >
+                {adpLoading ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Sparkles className="w-4 h-4" />
+                )}
+                <span>
+                  {adpLoading
+                    ? 'Generating...'
+                    : adpQuestion
+                    ? 'Next Adaptive Question'
+                    : 'Start Adaptive Trainer'}
+                </span>
+              </button>
+            </div>
+
+            {adpError && (
+              <div className="rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 p-3.5 text-sm text-rose-700 dark:text-rose-300">
+                {adpError}
+              </div>
+            )}
+
+            {!adpQuestion && !adpLoading && (
+              <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950/50 p-10 text-center space-y-2">
+                <TrendingUp className="w-10 h-10 text-indigo-500 mx-auto" />
+                <p className="font-display font-bold text-lg text-slate-900 dark:text-white">
+                  Ready to train at {adpDifficulty} level
+                </p>
+                <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 max-w-md mx-auto">
+                  Every question is unique, locked strictly to {selBoard} {selClass}{' '}
+                  <strong>{selChapter || selSubject}</strong>, and awards +10 XP right / +2 XP attempt.
+                </p>
+              </div>
+            )}
+
+            {adpQuestion && !adpLoading && (
+              <div className="space-y-5 pt-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold text-indigo-600 dark:text-indigo-400">
+                    {adpQuestion.topic} · {adpQuestion.questionFormat}
+                    {adpFocusConcept ? ` · Targeted Retry` : ''}
+                  </span>
+                  <span
+                    className={`px-2.5 py-0.5 rounded-md font-bold ${
+                      adpQuestion.difficulty === 'Competency / HOTS'
+                        ? 'bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300'
+                        : adpQuestion.difficulty === 'Standard'
+                        ? 'bg-indigo-100 dark:bg-indigo-950/70 text-indigo-800 dark:text-indigo-300'
+                        : 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300'
+                    }`}
+                  >
+                    {adpQuestion.difficulty}
+                  </span>
+                </div>
+
+                <p className="font-display font-bold text-lg sm:text-xl text-slate-900 dark:text-white leading-snug whitespace-pre-line">
+                  {adpQuestion.question}
+                </p>
+
+                <div className="grid sm:grid-cols-2 gap-3">
+                  {adpQuestion.options.map((opt, oi) => {
+                    const isRight = oi === adpQuestion.correctIndex;
+                    const isChosen = adpPicked === oi;
+                    let cls =
+                      'border-slate-200 dark:border-slate-700 hover:border-indigo-500 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white';
+                    if (adpPicked !== null) {
+                      if (isRight) {
+                        cls =
+                          'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-900 dark:text-emerald-200';
+                      } else if (isChosen) {
+                        cls =
+                          'border-rose-500 bg-rose-50 dark:bg-rose-950/50 text-rose-900 dark:text-rose-200';
+                      }
+                    }
+                    return (
+                      <button
+                        key={oi}
+                        type="button"
+                        onClick={() => handleAdaptivePick(oi)}
+                        className={`text-left px-4 py-3.5 min-h-[50px] rounded-2xl border text-sm font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer ${cls}`}
+                      >
+                        <span>
+                          <span className="font-mono text-xs mr-2 opacity-70">
+                            ({String.fromCharCode(97 + oi)})
+                          </span>
+                          {opt}
+                        </span>
+                        {adpPicked !== null && isRight && (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                        )}
+                        {adpPicked !== null && isChosen && !isRight && (
+                          <XCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {adpPicked !== null && (
+                  <div
+                    className={`rounded-2xl border p-5 space-y-4 ${
+                      adpPicked === adpQuestion.correctIndex
+                        ? 'border-emerald-200 dark:border-emerald-900 bg-emerald-50/60 dark:bg-emerald-950/25'
+                        : 'border-amber-300 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/25'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p
+                        className={`font-display font-bold text-base ${
+                          adpPicked === adpQuestion.correctIndex
+                            ? 'text-emerald-800 dark:text-emerald-300'
+                            : 'text-amber-900 dark:text-amber-300'
+                        }`}
+                      >
+                        {adpPicked === adpQuestion.correctIndex
+                          ? 'Correct! +10 XP earned'
+                          : 'Let’s master this concept (+2 XP · Saved to Weak Spots)'}
+                      </p>
+                      <span className="text-xs font-mono text-slate-600 dark:text-slate-400">
+                        Streak: {adpStreak}/2 to level up
+                      </span>
+                    </div>
+
+                    {/* Highlighted Rule / Formula */}
+                    <div className="rounded-xl border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-900 p-3.5">
+                      <p className="text-[11px] font-bold uppercase tracking-wide text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5">
+                        <BookOpen className="w-3.5 h-3.5" />
+                        <span>Exact Rule / Formula</span>
+                      </p>
+                      <p className="mt-1 font-mono text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">
+                        {adpQuestion.keyRuleOrFormula}
+                      </p>
+                    </div>
+
+                    {/* NCERT Concept Hint (especially prominent when wrong) */}
+                    {adpPicked !== adpQuestion.correctIndex && (
+                      <div className="rounded-xl border border-amber-300 dark:border-amber-700 bg-white/90 dark:bg-slate-900 p-3.5">
+                        <p className="text-[11px] font-bold uppercase tracking-wide text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
+                          <Lightbulb className="w-3.5 h-3.5" />
+                          <span>NCERT Concept Hint</span>
+                        </p>
+                        <p className="mt-1 text-xs sm:text-sm text-slate-800 dark:text-slate-200 leading-relaxed">
+                          {adpQuestion.ncertHint}
+                        </p>
+                      </div>
+                    )}
+
+                    <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
+                      <strong>Explanation:</strong> {adpQuestion.explanation}
+                    </p>
+
+                    <div className="flex flex-wrap gap-3 pt-1">
+                      {adpPicked !== adpQuestion.correctIndex && (
+                        <button
+                          type="button"
+                          onClick={() => fetchAdaptiveQuestion(adpDifficulty, adpQuestion.topic)}
+                          className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[42px] rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs sm:text-sm font-bold cursor-pointer"
+                        >
+                          <RotateCcw className="w-4 h-4" />
+                          <span>Practice Similar Question</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => fetchAdaptiveQuestion(adpDifficulty, '')}
+                        className="inline-flex items-center gap-2 px-5 py-2.5 min-h-[42px] rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold cursor-pointer"
+                      >
+                        <ArrowUpRight className="w-4 h-4" />
+                        <span>Next Question ({adpDifficulty})</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Topic Drills Mode */}
       {tab === 'drills' && (
@@ -623,24 +1081,41 @@ export function PracticeView({
                 60-Second Rapid Fire
               </h2>
               <p className="mt-2 text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
-                Answer as many board-style MCQs as possible before time runs out. Build consecutive
-                streaks for up to <strong className="text-amber-600 dark:text-amber-400">4×</strong>{' '}
-                combo multipliers.
+                Strictly locked to <strong>{selBoard} {selClass}</strong> ·{' '}
+                <strong>{selChapter || selSubject}</strong> ({activeSubjectEntry?.session || activeSession}).
+                Zero out-of-syllabus or deleted topics, plus up to{' '}
+                <strong className="text-amber-600 dark:text-amber-400">4×</strong> combo multipliers.
               </p>
               <p className="mt-4 text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                Personal Best: {profile.rapidFireBest} pts
+                Personal Best: {profile.rapidFireBest} pts · +10 XP right · +2 XP attempt
               </p>
+              {deletedTopics.length > 0 && (
+                <p className="mt-2 text-[11px] text-rose-600 dark:text-rose-400">
+                  Blocking {deletedTopics.length} deleted topic
+                  {deletedTopics.length === 1 ? '' : 's'} automatically.
+                </p>
+              )}
               <button
                 type="button"
                 onClick={startRapidFire}
-                className="mt-7 px-8 py-3.5 min-h-[48px] rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm transition-colors cursor-pointer"
+                disabled={rfLoading}
+                className="mt-7 inline-flex items-center justify-center gap-2 px-8 py-3.5 min-h-[48px] rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white font-bold text-sm transition-colors cursor-pointer"
               >
-                Start 60-Second Sprint
+                {rfLoading && <Loader2 className="w-4 h-4 animate-spin" />}
+                <span>
+                  {rfLoading ? 'Building Syllabus-Locked Sprint...' : 'Start 60-Second Sprint'}
+                </span>
               </button>
             </div>
           )}
 
-          {rfActive && (
+          {rfError && !rfActive && (
+            <p className="mt-3 text-center text-xs text-amber-700 dark:text-amber-400">
+              {rfError}
+            </p>
+          )}
+
+          {rfActive && activeRfQ && (
             <div>
               <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-slate-200 dark:border-slate-800">
                 <div className="inline-flex items-center gap-2 font-mono tabular-nums font-bold text-2xl text-slate-900 dark:text-white">
@@ -668,6 +1143,7 @@ export function PracticeView({
               >
                 <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
                   {activeRfQ.subject} · {activeRfQ.topic}
+                  {rfSourceLabel ? ` · ${rfSourceLabel}` : ''}
                 </p>
                 <h3 className="mt-2 font-display font-bold text-xl sm:text-2xl text-slate-900 dark:text-white leading-snug">
                   {activeRfQ.question}
@@ -824,34 +1300,9 @@ export function PracticeView({
         </div>
       )}
 
-      {/* Personal AI Weak-Area Coach (Pro) */}
+      {/* Personal AI Weak-Area Coach (100% Free) */}
       {tab === 'coach' && (
         <div className="space-y-6">
-          {!profile.isPro ? (
-            <div className="rounded-3xl border border-amber-300/60 dark:border-amber-800/60 bg-white dark:bg-slate-900 p-8 sm:p-10 text-center max-w-2xl mx-auto">
-              <Lock className="w-10 h-10 text-amber-500 mx-auto" />
-              <h2 className="mt-4 font-display font-bold text-2xl text-slate-900 dark:text-white">
-                Personal AI Weak-Area Coach
-              </h2>
-              <p className="mt-2 text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
-                Every question you miss in Rapid Fire or the Generator is tracked automatically.
-                With a one-time Exam Pass (₹99 / ₹199), generate tailored daily 5-minute drills that directly fix your
-                weakest concepts.
-              </p>
-              <p className="mt-3 text-xs font-mono tabular-nums text-slate-500">
-                {missedQuestions.length} missed question{missedQuestions.length === 1 ? '' : 's'}{' '}
-                logged so far
-              </p>
-              <button
-                type="button"
-                onClick={onOpenPro}
-                className="mt-6 px-6 py-3 min-h-[46px] rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-sm transition-colors cursor-pointer"
-              >
-                Unlock Weak-Area Coach
-              </button>
-            </div>
-          ) : (
-            <>
               <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                   <h2 className="font-display font-bold text-xl text-slate-900 dark:text-white">
@@ -1107,8 +1558,6 @@ export function PracticeView({
                   </div>
                 )}
               </div>
-            </>
-          )}
         </div>
       )}
     </div>

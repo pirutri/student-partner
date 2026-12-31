@@ -3,9 +3,7 @@ import {
   AlertTriangle,
   Camera,
   CheckCircle2,
-  Crown,
   Loader2,
-  Lock,
   PenTool,
   RotateCcw,
   Sparkles,
@@ -21,10 +19,7 @@ interface HandwritingGraderProps {
   officialAnswer?: string;
   board?: string;
   subject?: string;
-  isPro?: boolean;
-  freeScansLeft?: number;
   onConsumeFreeScan?: () => void;
-  onOpenPro?: () => void;
   onGraded?: (result: HandwritingGradeResult) => void;
 }
 
@@ -35,10 +30,7 @@ export function HandwritingGrader({
   officialAnswer,
   board = 'CBSE',
   subject,
-  isPro = false,
-  freeScansLeft = 1,
   onConsumeFreeScan,
-  onOpenPro,
   onGraded,
 }: HandwritingGraderProps) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -47,13 +39,7 @@ export function HandwritingGrader({
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<HandwritingGradeResult | null>(null);
 
-  const canScan = isPro || freeScansLeft > 0;
-
   const triggerScan = () => {
-    if (!canScan) {
-      onOpenPro?.();
-      return;
-    }
     inputRef.current?.click();
   };
 
@@ -61,11 +47,6 @@ export function HandwritingGrader({
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-
-    if (!canScan) {
-      onOpenPro?.();
-      return;
-    }
 
     if (file.size > 6 * 1024 * 1024) {
       setError('Please pick a photo smaller than 6 MB.');
@@ -105,9 +86,7 @@ export function HandwritingGrader({
           ...graded,
           presentationTips: Array.isArray(graded.presentationTips) ? graded.presentationTips : [],
         });
-        if (!isPro) {
-          onConsumeFreeScan?.();
-        }
+        onConsumeFreeScan?.();
         onGraded?.(graded);
       } catch (err) {
         setError(
@@ -158,37 +137,15 @@ export function HandwritingGrader({
           <button
             type="button"
             onClick={triggerScan}
-            className={`inline-flex items-center gap-2 px-3.5 py-2 min-h-[40px] rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
-              canScan
-                ? 'border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/30 hover:bg-indigo-100 dark:hover:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300'
-                : 'border-amber-300 dark:border-amber-700 bg-amber-50/80 dark:bg-amber-950/30 hover:bg-amber-100 dark:hover:bg-amber-950/50 text-amber-800 dark:text-amber-300'
-            }`}
+            className="inline-flex items-center gap-2 px-3.5 py-2 min-h-[40px] rounded-xl border text-xs font-semibold transition-colors cursor-pointer border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/30 hover:bg-indigo-100 dark:hover:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300"
           >
-            {canScan ? (
-              <Camera className="w-4 h-4 shrink-0" />
-            ) : (
-              <Lock className="w-4 h-4 shrink-0" />
-            )}
-            <span>
-              {canScan
-                ? 'Check Handwritten Answer (Board Examiner)'
-                : 'Unlock Unlimited Board Examiner Scans'}
-            </span>
+            <Camera className="w-4 h-4 shrink-0" />
+            <span>Check Handwritten Answer (Board Examiner)</span>
           </button>
 
-          {!isPro && (
-            <span
-              className={`text-[11px] font-semibold ${
-                freeScansLeft > 0
-                  ? 'text-emerald-700 dark:text-emerald-400'
-                  : 'text-amber-700 dark:text-amber-400'
-              }`}
-            >
-              {freeScansLeft > 0
-                ? '1 Free Trial Scan included'
-                : 'Free trial used · Pass from ₹99'}
-            </span>
-          )}
+          <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+            100% Free · Unlimited Scans
+          </span>
         </div>
       )}
 
@@ -253,12 +210,8 @@ export function HandwritingGrader({
                 onClick={triggerScan}
                 className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
               >
-                {canScan ? (
-                  <RotateCcw className="w-3.5 h-3.5" />
-                ) : (
-                  <Lock className="w-3.5 h-3.5 text-amber-600" />
-                )}
-                <span>{canScan ? 'Re-scan' : 'Scan Again (Pass)'}</span>
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Re-scan</span>
               </button>
               <button
                 type="button"
@@ -374,26 +327,6 @@ export function HandwritingGrader({
             </details>
           )}
 
-          {!isPro && (
-            <div className="rounded-xl bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/80 p-3.5 flex flex-wrap items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-xs font-bold text-indigo-900 dark:text-indigo-200">
-                  That was your 1 free Board Examiner trial scan!
-                </p>
-                <p className="text-[11px] text-indigo-800/80 dark:text-indigo-300/85 mt-0.5">
-                  Unlock unlimited handwriting scans + Top 30 Most Likely Questions with a one-time Exam Pass.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={onOpenPro}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[38px] rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold cursor-pointer shrink-0 whitespace-nowrap"
-              >
-                <Crown className="w-3.5 h-3.5" />
-                <span>Unlock Pass (₹99)</span>
-              </button>
-            </div>
-          )}
         </div>
       )}
     </div>

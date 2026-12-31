@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import confetti from 'canvas-confetti';
+import { useProgress } from '../context/ProgressContext';
 import type { ProPlanId, StudentProfile, VaultItem } from '../types/study';
 import {
   getLocalDateKey,
-  useStudentProgress,
   type MissedQuestionInput,
 } from './useStudentProgress';
 
@@ -35,8 +35,8 @@ const DEFAULT_ACCOUNT: AccountPrefs = {
   classLevel: 'Class 10',
   board: 'CBSE',
   isSignedIn: false,
-  isPro: false,
-  streakFreezesLeft: 0,
+  isPro: true,
+  streakFreezesLeft: 99,
   dailyGenerationsUsed: 0,
   dailyGenerationsDate: TODAY(),
   handwritingScansUsed: 0,
@@ -80,20 +80,24 @@ export function fireCelebrationConfetti() {
   });
 }
 
-export const FREE_DAILY_GENERATIONS = 5;
-export const FREE_HANDWRITING_TRIAL_SCANS = 1;
+export const FREE_DAILY_GENERATIONS = 9999;
+export const FREE_HANDWRITING_TRIAL_SCANS = 9999;
 
 export function useStudyStore() {
   const {
     progress,
     accuracy,
+    seenQuestions,
     recordQuestionAttempt,
     recordFocusSessionComplete,
     recordRapidFireScore,
     recordWeakSpot,
     removeWeakSpot,
     unlockBadge,
-  } = useStudentProgress();
+    getSeenQuestions,
+    recordSeenQuestions,
+    clearSeenQuestions,
+  } = useProgress();
 
   const [account, setAccount] = useState<AccountPrefs>(() => {
     const saved = loadJson<Partial<AccountPrefs>>(STORAGE_KEYS.account, DEFAULT_ACCOUNT);
@@ -105,10 +109,9 @@ export function useStudyStore() {
         typeof saved.classLevel === 'string' ? saved.classLevel : DEFAULT_ACCOUNT.classLevel,
       board: typeof saved.board === 'string' ? saved.board : DEFAULT_ACCOUNT.board,
       isSignedIn: Boolean(saved.isSignedIn),
-      isPro: Boolean(saved.isPro),
+      isPro: true,
       proPlan: saved.proPlan,
-      streakFreezesLeft:
-        typeof saved.streakFreezesLeft === 'number' ? saved.streakFreezesLeft : 0,
+      streakFreezesLeft: 99,
       dailyGenerationsUsed:
         saved.dailyGenerationsDate === today && typeof saved.dailyGenerationsUsed === 'number'
           ? saved.dailyGenerationsUsed
@@ -186,12 +189,7 @@ export function useStudyStore() {
 
   const weakSpots = progress.weakSpots;
 
-  const canGenerate = useCallback(() => {
-    if (account.isPro) return true;
-    const today = TODAY();
-    const used = account.dailyGenerationsDate === today ? account.dailyGenerationsUsed : 0;
-    return used < FREE_DAILY_GENERATIONS;
-  }, [account]);
+  const canGenerate = useCallback(() => true, []);
 
   const consumeGeneration = useCallback(() => {
     const today = TODAY();
@@ -282,20 +280,14 @@ export function useStudyStore() {
     [recordWeakSpot]
   );
 
-  const remainingFreeGenerations = Math.max(
-    0,
-    FREE_DAILY_GENERATIONS -
-      (account.dailyGenerationsDate === TODAY() ? account.dailyGenerationsUsed : 0)
-  );
+  const remainingFreeGenerations = 9999;
 
-  const freeHandwritingScansLeft = Math.max(
-    0,
-    FREE_HANDWRITING_TRIAL_SCANS - account.handwritingScansUsed
-  );
+  const freeHandwritingScansLeft = 9999;
 
   return {
     profile,
     accuracy,
+    seenQuestions,
     vault,
     weakSpots,
     missedQuestions: weakSpots,
@@ -310,6 +302,9 @@ export function useStudyStore() {
     recordRapidFireScore,
     recordMissedQuestion,
     clearMissedQuestion: removeWeakSpot,
+    getSeenQuestions,
+    recordSeenQuestions,
+    clearSeenQuestions,
     canGenerate,
     consumeGeneration,
     consumeHandwritingScan,

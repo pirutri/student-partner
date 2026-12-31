@@ -4,7 +4,6 @@ import {
   ArrowRight,
   FileText,
   FolderOpen,
-  Lock,
   Plus,
   Printer,
   Search,
@@ -13,7 +12,6 @@ import {
 } from 'lucide-react';
 import type { MissedQuestion, StudentProfile, VaultItem } from '../types/study';
 
-const FREE_VAULT_LIMIT = 10;
 const WEAK_SPOTS_TAB = 'Weak Spots';
 
 interface VaultViewProps {
@@ -24,7 +22,6 @@ interface VaultViewProps {
   onDelete: (id: string) => void;
   onClearWeakSpot: (id: string) => void;
   onOpenCoach: () => void;
-  onOpenPro: () => void;
 }
 
 export function VaultView({
@@ -35,7 +32,6 @@ export function VaultView({
   onDelete,
   onClearWeakSpot,
   onOpenCoach,
-  onOpenPro,
 }: VaultViewProps) {
   const [search, setSearch] = useState('');
   const [subjectFilter, setSubjectFilter] = useState('All');
@@ -80,14 +76,8 @@ export function VaultView({
     );
   }, [weakSpots, search]);
 
-  const atFreeLimit = !profile.isPro && items.length >= FREE_VAULT_LIMIT;
-
   const handleCreateNote = (e: React.FormEvent) => {
     e.preventDefault();
-    if (atFreeLimit) {
-      onOpenPro();
-      return;
-    }
     if (!newTitle.trim() || !newBody.trim()) return;
     onSaveNote({
       kind: 'note',
@@ -111,19 +101,17 @@ export function VaultView({
             AI Study Vault
           </h1>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            {profile.isPro
-              ? `${items.length} items organized across subject folders · Unlimited Pro storage.`
-              : `${items.length} / ${FREE_VAULT_LIMIT} free items saved · Upgrade to Pro for unlimited folders.`}
+            {items.length} item{items.length === 1 ? '' : 's'} organized across subject folders · 100% Free unlimited storage.
           </p>
         </div>
 
         <button
           type="button"
-          onClick={() => (atFreeLimit ? onOpenPro() : setShowAdd((s) => !s))}
+          onClick={() => setShowAdd((s) => !s)}
           className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[42px] rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold cursor-pointer whitespace-nowrap self-start sm:self-auto"
         >
-          {atFreeLimit ? <Lock className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-          <span>{atFreeLimit ? 'Unlock Unlimited Vault' : 'New Quick Note'}</span>
+          <Plus className="w-4 h-4" />
+          <span>New Quick Note</span>
         </button>
       </div>
 
@@ -231,7 +219,7 @@ export function VaultView({
                 </h2>
                 <p className="mt-0.5 text-xs sm:text-sm text-slate-600 dark:text-slate-300">
                   Every question you miss is automatically saved here so you can re-practice the
-                  exact wrong questions in Coach (Pro).
+                  exact wrong questions in Weak-Area Coach.
                 </p>
               </div>
             </div>
@@ -240,7 +228,7 @@ export function VaultView({
               onClick={onOpenCoach}
               className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[42px] rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs sm:text-sm font-bold cursor-pointer whitespace-nowrap self-start sm:self-auto"
             >
-              <span>Practice in Coach (Pro)</span>
+              <span>Practice in Weak-Area Coach</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>

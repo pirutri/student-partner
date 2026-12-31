@@ -204,3 +204,30 @@ export interface HandwritingGradeResult {
   idealAnswer: string;
 }
 
+export type AdaptiveDifficulty = 'Foundation' | 'Standard' | 'Competency / HOTS';
+
+export interface RapidFireApiQuestion {
+  id: string;
+  subject: string;
+  classLevel: string;
+  topic: string;
+  chapter?: string;
+  question: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+}
+
+export interface AdaptiveQuestion {
+  id: string;
+  topic: string;
+  difficulty: AdaptiveDifficulty;
+  questionFormat: string;
+  question: string;
+  options: string[];
+  correctIndex: number;
+  ncertHint: string;
+  keyRuleOrFormula: string;
+  explanation: string;
+}
+
