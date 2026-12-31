@@ -13,7 +13,7 @@ export interface GenerateQuestionsPayload {
   subject: string;
   chapter?: string;
   sourceText?: string;
-  mode?: 'demo' | 'practice' | 'topic_drill' | 'mock_40' | 'mock_80';
+  mode?: 'demo' | 'practice' | 'topic_drill' | 'top30' | 'mock_40' | 'mock_80';
   difficulty?: 'Easy' | 'Moderate' | 'Hard' | 'Mixed';
   totalMarks?: number;
   attachment?: FileAttachment | null;

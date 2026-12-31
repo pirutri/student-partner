@@ -103,8 +103,8 @@ export function DashboardView({
           </h1>
           <p className="mt-1.5 text-sm sm:text-base text-slate-600 dark:text-slate-400">
             {profile.isPro
-              ? 'Pro Active · Unlimited AI generations and 2 monthly Streak Freezes ready.'
-              : `${remainingFreeGenerations} free AI generations left today · Upgrade anytime for unlimited mock papers.`}
+              ? 'Exam Pass Active · Unlimited Board Examiner scans, Top 30 Likely mode & mock papers ready.'
+              : `${remainingFreeGenerations} free AI generations left today · Get a one-time Exam Pass anytime.`}
           </p>
         </div>
 
@@ -286,7 +286,7 @@ export function DashboardView({
                   onClick={onOpenPro}
                   className="text-xs font-semibold text-amber-600 dark:text-amber-400 hover:underline cursor-pointer"
                 >
-                  Unlock all (₹99/mo)
+                  Unlock all (₹99 pass)
                 </button>
               )}
             </div>

@@ -112,8 +112,10 @@ function AppShell() {
             }
             profile={store.profile}
             remainingFreeGenerations={store.remainingFreeGenerations}
+            freeHandwritingScansLeft={store.freeHandwritingScansLeft}
             canGenerate={store.canGenerate}
             onConsumeGeneration={store.consumeGeneration}
+            onConsumeFreeScan={store.consumeHandwritingScan}
             onRecordQuestionAttempt={store.recordQuestionAttempt}
             onSaveToVault={store.saveToVault}
             onOpenPro={() => setShowProModal(true)}
@@ -137,8 +139,12 @@ function AppShell() {
 
         {view === 'papers' && (
           <SamplePapersView
+            profile={store.profile}
+            freeHandwritingScansLeft={store.freeHandwritingScansLeft}
+            onConsumeFreeScan={store.consumeHandwritingScan}
             onSaveToVault={store.saveToVault}
             onRecordQuestionAttempt={store.recordQuestionAttempt}
+            onOpenPro={() => setShowProModal(true)}
             onShowToast={store.showToast}
           />
         )}
@@ -176,6 +182,9 @@ function AppShell() {
       {showProModal && (
         <ProModal
           isPro={store.profile.isPro}
+          studentName={store.profile.name}
+          classLevel={store.profile.classLevel}
+          board={store.profile.board}
           onClose={() => setShowProModal(false)}
           onActivatePreview={store.activateProPreview}
         />

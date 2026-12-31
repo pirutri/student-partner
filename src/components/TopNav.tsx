@@ -219,7 +219,7 @@ export function WorkspaceQuickBar({
               onClick={onOpenPro}
               className="px-3 py-1 rounded-lg bg-amber-500/15 text-amber-700 dark:text-amber-300 hover:bg-amber-500/25 transition-colors whitespace-nowrap shrink-0 cursor-pointer text-xs font-semibold"
             >
-              Go Pro (₹99)
+              Exam Pass (₹99)
             </button>
           ) : (
             <span className="text-xs font-semibold text-amber-600 dark:text-amber-400">

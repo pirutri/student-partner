@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Clock,
   FileText,
+  Flame,
   Printer,
   X,
   XCircle,
@@ -19,18 +20,23 @@ import {
   type OfficialQuestion,
 } from '../data/officialPapers';
 import { useMasterSyllabus } from '../hooks/useMasterSyllabus';
-import type { MissedQuestion, QuestionType, VaultItem } from '../types/study';
+import type { MissedQuestion, QuestionType, StudentProfile, VaultItem } from '../types/study';
 import { CBTExamSimulator } from './CBTExamSimulator';
 import { HandwritingGrader } from './HandwritingGrader';
 import { PrintableBoardPaper } from './PrintableBoardPaper';
 import { SyllabusBadge } from './SyllabusBadge';
+import { Top30QuestionsPanel } from './Top30QuestionsPanel';
 
 interface SamplePapersViewProps {
+  profile: StudentProfile;
+  freeHandwritingScansLeft: number;
+  onConsumeFreeScan: () => void;
   onSaveToVault: (item: Omit<VaultItem, 'id' | 'createdAt'>) => void;
   onRecordQuestionAttempt: (opts: {
     isCorrect: boolean;
     missed?: Omit<MissedQuestion, 'missedAt' | 'attempts'>;
   }) => void;
+  onOpenPro: () => void;
   onShowToast: (msg: string) => void;
 }
 
@@ -52,11 +58,15 @@ function mapToVaultQuestionType(t: OfficialQuestion['type']): QuestionType {
 }
 
 export function SamplePapersView({
+  profile,
+  freeHandwritingScansLeft,
+  onConsumeFreeScan,
   onSaveToVault,
   onRecordQuestionAttempt,
+  onOpenPro,
   onShowToast,
 }: SamplePapersViewProps) {
-  const [viewMode, setViewMode] = useState<'papers' | 'syllabus'>('papers');
+  const [viewMode, setViewMode] = useState<'papers' | 'top30' | 'syllabus'>('papers');
 
   // Official papers filter state
   const [boardFilter, setBoardFilter] = useState('All');
@@ -366,6 +376,10 @@ export function SamplePapersView({
                       officialAnswer={q.correctAnswer}
                       board={activePaper.board}
                       subject={activePaper.subject}
+                      isPro={profile.isPro}
+                      freeScansLeft={freeHandwritingScansLeft}
+                      onConsumeFreeScan={onConsumeFreeScan}
+                      onOpenPro={onOpenPro}
                     />
                   )}
                 </div>
@@ -411,6 +425,18 @@ export function SamplePapersView({
           </button>
           <button
             type="button"
+            onClick={() => setViewMode('top30')}
+            className={`shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer min-h-[38px] ${
+              viewMode === 'top30'
+                ? 'bg-white dark:bg-slate-900 text-amber-700 dark:text-amber-300 shadow-sm'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <Flame className="w-4 h-4" />
+            <span>{profile.isPro ? 'Top 30 Likely' : 'Top 30 Likely (Pro)'}</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setViewMode('syllabus')}
             className={`shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer min-h-[38px] ${
               viewMode === 'syllabus'
@@ -424,7 +450,17 @@ export function SamplePapersView({
         </div>
       </div>
 
-      {viewMode === 'papers' ? (
+      {viewMode === 'top30' ? (
+        <Top30QuestionsPanel
+          profile={profile}
+          freeHandwritingScansLeft={freeHandwritingScansLeft}
+          onConsumeFreeScan={onConsumeFreeScan}
+          onRecordQuestionAttempt={onRecordQuestionAttempt}
+          onSaveToVault={onSaveToVault}
+          onOpenPro={onOpenPro}
+          onShowToast={onShowToast}
+        />
+      ) : viewMode === 'papers' ? (
         <>
           <div className="flex flex-wrap gap-3 items-center">
             <select

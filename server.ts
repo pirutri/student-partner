@@ -551,6 +551,7 @@ app.post('/api/generate-questions', async (req: Request, res: Response) => {
     const isDemo = mode === 'demo';
     const isMock = mode === 'mock_40' || mode === 'mock_80';
     const isTopicDrill = mode === 'topic_drill';
+    const isTop30 = mode === 'top30';
 
     if (!cleanChapter && !cleanSource && !attachment?.data) {
       res.status(400).json({ error: 'Provide a topic/chapter, paste notes, or attach an image/PDF.' });
@@ -565,9 +566,24 @@ app.post('/api/generate-questions', async (req: Request, res: Response) => {
     );
     const strictRules = buildStrictSyllabusRules(sylCtx);
 
-    const paperTargetMarks = mode === 'mock_80' ? 80 : mode === 'mock_40' ? 40 : Number(totalMarks) || 20;
+    const paperTargetMarks =
+      mode === 'mock_80'
+        ? 80
+        : mode === 'mock_40'
+        ? 40
+        : isTop30
+        ? 60
+        : Number(totalMarks) || 20;
     const blueprintInstructions = isDemo
       ? 'Generate EXACTLY 3 authentic exam questions following the official competency mix: 1 Case-Study/Competency Assertion-Reasoning (1 mark), 1 Standard MCQ (1 mark), and 1 Short Answer (2 marks) with step-by-step marking-scheme answers.'
+      : isTop30
+      ? `Generate EXACTLY 30 highest-probability, exam-predicted "Top 30 Most Likely ${sylCtx.session} Exam Questions" strictly from "${cleanChapter || sylCtx.subject}" (highest weightage NCERT Exemplar, board PYQ-style competency, Assertion-Reasoning, Case-Study, and numerical/subjective questions). Exact distribution:
+- Section A (Q1–Q10, 1 mark each): 10 High-Probability Competency & NCERT Exemplar MCQs.
+- Section B (Q11–Q16, 1 mark each): 6 Tricky Assertion-Reasoning MCQs (with standard A/B/C/D Assertion-Reason options).
+- Section C (Q17–Q20, 4 marks each): 4 Case-Study / Source-Based / Lab-Activity questions with concise 2-sentence casePassage.
+- Section D (Q21–Q26, 2–3 marks each): 6 High-Weightage Short Answer subjective questions (options: [], correctIndex: -1).
+- Section E (Q27–Q30, 5 marks each): 4 Most-Repeated Long Answer subjective questions (options: [], correctIndex: -1).
+Keep every question crisp and every markingScheme entry concise (2–4 short point-wise bullets with exact marks like "[1 mark] ..." so all 30 questions fit cleanly with exact step-by-step marking schemes). Title the paper "Top 30 Most Likely ${sylCtx.session} Exam Questions — ${cleanChapter || sylCtx.subject}".`
       : isMock
       ? `Generate a realistic, structured ${sylCtx.board} ${sylCtx.classLevel} ${sylCtx.subject} (${sylCtx.session}) mock question paper targeting ${paperTargetMarks} marks across Sections A, B, C, D, and E. STRICT WEIGHTAGE: 50% Competency-Based Questions (Case-Study/Source-Based passages, Assertion-Reasoning, NCERT Lab/Activity-based, real-life application), 20% standard MCQs, and 30% Short & Long subjective questions (2, 3, and 5 marks) with step-by-step board marking scheme answers. Include at least ${mode === 'mock_80' ? '16' : '12'} varied, rigorous original questions.`
       : isTopicDrill
@@ -592,6 +608,7 @@ app.post('/api/generate-questions', async (req: Request, res: Response) => {
     const response = await generateWithFallback({
       contents: buildMultimodalContents(prompt, attachment),
       config: {
+        ...(isTop30 ? { maxOutputTokens: 16384 } : {}),
         systemInstruction:
           `You are strictly locked to the ${sylCtx.session} ${sylCtx.board} official syllabus. NEVER ask out-of-syllabus, higher-grade, or deleted/rationalized topics. Always obey the 50% Competency-Based / 20% Standard MCQ / 30% Subjective blueprint. Return strictly valid JSON matching the requested schema. Use clear textbook notation (Unicode symbols like ², ³, →, Δ, π, √, θ where helpful).`,
         responseMimeType: 'application/json',
@@ -962,14 +979,18 @@ app.post('/api/grade-handwriting', async (req: Request, res: Response) => {
     }
 
     const prompt = [
-      `You are a strict, fair ${board} Board Head Examiner grading a student's handwritten notebook answer photo${subject ? ` for ${subject}` : ''}.`,
+      `You are a STRICT, fair ${board} Board Head Examiner grading a student's handwritten notebook answer photo${subject ? ` for ${subject}` : ''} using the official Board Examiner Marking Scheme.`,
       `Question (${maxMarks} marks):\n${cleanQuestion}`,
       cleanAnswer ? `Official Reference Answer:\n${cleanAnswer}` : '',
       schemeLines ? `Official Step-by-Step Marking Scheme:\n- ${schemeLines}` : '',
-      'Carefully read the handwritten answer in the attached image (including equations, units, Hindi or English text, and diagrams if any).',
-      `Award realistic board marks between 0 and ${maxMarks} (half-marks like 2.5 are encouraged where appropriate).`,
-      'List exact MISSING board keywords or formulas/units that cost marks in missingKeywords (empty array only if full marks).',
-      'Give a stepBreakdown matching the marking scheme points, brief strengths, a concise transcribedText summary of what the student wrote, and a crisp full-marks idealAnswer.',
+      'Carefully read the handwritten answer in the attached image (including equations, SI units, balanced chemical equations, Hindi or English text, underlining, and diagrams if any).',
+      `Award realistic, strict board marks between 0 and ${maxMarks} (half-marks like 2.5 are strongly encouraged where partial value points are earned).`,
+      '1. stepBreakdown: Break down the official marking scheme step by step (one row per value point). Format "awarded" clearly like "0.5 / 1", "1 / 1", or "0 / 1" and explain strictly why marks were awarded or deducted.',
+      '2. missingKeywords: List the EXACT missing NCERT / Board keywords, formulas, law names, balanced equations, or SI units that cost marks (empty array ONLY if full marks).',
+      '3. presentationTips: Give 2–4 actionable board-examiner presentation & diagram tips (e.g., boxing final answer with SI unit, underlining keywords, drawing a neat labelled diagram/ray diagram/circuit, bullet points instead of paragraph) to convert this answer into full marks.',
+      '4. strengths: Brief points the student wrote accurately.',
+      '5. transcribedText: Concise faithful transcription of what was read from the photo.',
+      '6. idealAnswer: A crisp, full-marks Topper Model Answer structured exactly the way a board topper writes it (numbered points, bolded keywords/formulas, SI units, and diagram note if relevant).',
     ]
       .filter(Boolean)
       .join('\n\n');
@@ -978,7 +999,7 @@ app.post('/api/grade-handwriting', async (req: Request, res: Response) => {
       contents: buildMultimodalContents(prompt, attachment),
       config: {
         systemInstruction:
-          'Return strictly valid JSON matching the schema. Be encouraging yet exam-accurate like a real Indian board evaluator.',
+          'Return strictly valid JSON matching the schema. Grade strictly like an experienced Indian CBSE/ICSE/State Board Head Examiner following NCERT step-marking rules.',
         responseMimeType: 'application/json',
         responseJsonSchema: {
           type: 'object',
@@ -992,6 +1013,10 @@ app.post('/api/grade-handwriting', async (req: Request, res: Response) => {
               items: { type: 'string' },
             },
             missingKeywords: {
+              type: 'array',
+              items: { type: 'string' },
+            },
+            presentationTips: {
               type: 'array',
               items: { type: 'string' },
             },
@@ -1016,6 +1041,7 @@ app.post('/api/grade-handwriting', async (req: Request, res: Response) => {
             'transcribedText',
             'strengths',
             'missingKeywords',
+            'presentationTips',
             'stepBreakdown',
             'idealAnswer',
           ],
@@ -1030,6 +1056,7 @@ app.post('/api/grade-handwriting', async (req: Request, res: Response) => {
       marksAwarded: Math.round(awarded * 2) / 2,
       maxMarks,
       missingKeywords: Array.isArray(parsed.missingKeywords) ? parsed.missingKeywords : [],
+      presentationTips: Array.isArray(parsed.presentationTips) ? parsed.presentationTips : [],
       strengths: Array.isArray(parsed.strengths) ? parsed.strengths : [],
       stepBreakdown: Array.isArray(parsed.stepBreakdown) ? parsed.stepBreakdown : [],
     });

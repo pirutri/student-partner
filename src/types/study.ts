@@ -142,6 +142,8 @@ export interface StudentProgress {
   weakSpots: MissedQuestion[];
 }
 
+export type ProPlanId = 'crash_30' | 'session_2026_27' | 'monthly' | 'annual';
+
 export interface StudentProfile {
   name: string;
   email: string;
@@ -149,7 +151,7 @@ export interface StudentProfile {
   board: string;
   isSignedIn: boolean;
   isPro: boolean;
-  proPlan?: 'monthly' | 'annual';
+  proPlan?: ProPlanId;
   xp: number;
   streakDays: number;
   streakFreezesLeft: number;
@@ -161,6 +163,7 @@ export interface StudentProfile {
   pomodorosCompleted: number;
   dailyGenerationsUsed: number;
   dailyGenerationsDate: string;
+  handwritingScansUsed: number;
   unlockedBadges: string[];
   studyDaysHistory: string[];
 }
@@ -192,6 +195,7 @@ export interface HandwritingGradeResult {
   transcribedText: string;
   strengths: string[];
   missingKeywords: string[];
+  presentationTips: string[];
   stepBreakdown: {
     step: string;
     awarded: string;

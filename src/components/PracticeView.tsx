@@ -835,7 +835,7 @@ export function PracticeView({
               </h2>
               <p className="mt-2 text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
                 Every question you miss in Rapid Fire or the Generator is tracked automatically.
-                With Pro (₹99/month), generate tailored daily 5-minute drills that directly fix your
+                With a one-time Exam Pass (₹99 / ₹199), generate tailored daily 5-minute drills that directly fix your
                 weakest concepts.
               </p>
               <p className="mt-3 text-xs font-mono tabular-nums text-slate-500">

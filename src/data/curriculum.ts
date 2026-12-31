@@ -684,8 +684,8 @@ export const FAQ_ITEMS = [
     a: 'Yes. Upload a note photo (JPG/PNG) or PDF page directly inside the Generator or Cheat Sheet Maker. Student Partner reads the exact material and builds questions or a 1-page revision sheet from it.',
   },
   {
-    q: 'What makes Student Partner Pro (₹99/month) worth upgrading?',
-    a: 'Pro unlocks unlimited daily AI generations, the AI Study Vault with subject and chapter folders, the Full-Length 40-mark and 80-mark printable mock exam builder with answer keys, the Personal AI Weak-Area Coach, and 2 monthly Streak Freezes.',
+    q: 'What makes the one-time Student Partner Exam Pass (₹99 / ₹199) worth unlocking?',
+    a: 'No monthly subscriptions or auto-debit. A one-time UPI pass unlocks unlimited Strict Board Examiner handwritten answer scans (after your 1 free trial scan), Top 30 Most Likely 2026-27 Exam Questions per chapter, full-length 40 & 80-mark printable mock papers, the AI Weak-Area Coach, and unlimited Study Vault folders.',
   },
   {
     q: 'Does it work on my phone like a real mobile app?',

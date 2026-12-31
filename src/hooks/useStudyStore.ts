@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import confetti from 'canvas-confetti';
-import type { StudentProfile, VaultItem } from '../types/study';
+import type { ProPlanId, StudentProfile, VaultItem } from '../types/study';
 import {
   getLocalDateKey,
   useStudentProgress,
@@ -22,10 +22,11 @@ interface AccountPrefs {
   board: string;
   isSignedIn: boolean;
   isPro: boolean;
-  proPlan?: 'monthly' | 'annual';
+  proPlan?: ProPlanId;
   streakFreezesLeft: number;
   dailyGenerationsUsed: number;
   dailyGenerationsDate: string;
+  handwritingScansUsed: number;
 }
 
 const DEFAULT_ACCOUNT: AccountPrefs = {
@@ -38,6 +39,7 @@ const DEFAULT_ACCOUNT: AccountPrefs = {
   streakFreezesLeft: 0,
   dailyGenerationsUsed: 0,
   dailyGenerationsDate: TODAY(),
+  handwritingScansUsed: 0,
 };
 
 const STARTER_VAULT: VaultItem[] = [
@@ -79,6 +81,7 @@ export function fireCelebrationConfetti() {
 }
 
 export const FREE_DAILY_GENERATIONS = 5;
+export const FREE_HANDWRITING_TRIAL_SCANS = 1;
 
 export function useStudyStore() {
   const {
@@ -111,6 +114,8 @@ export function useStudyStore() {
           ? saved.dailyGenerationsUsed
           : 0,
       dailyGenerationsDate: today,
+      handwritingScansUsed:
+        typeof saved.handwritingScansUsed === 'number' ? saved.handwritingScansUsed : 0,
     };
     return merged;
   });
@@ -198,6 +203,13 @@ export function useStudyStore() {
     }));
   }, []);
 
+  const consumeHandwritingScan = useCallback(() => {
+    setAccount((prev) => ({
+      ...prev,
+      handwritingScansUsed: prev.handwritingScansUsed + 1,
+    }));
+  }, []);
+
   const saveToVault = useCallback(
     (item: Omit<VaultItem, 'id' | 'createdAt'>) => {
       const newItem: VaultItem = {
@@ -240,15 +252,21 @@ export function useStudyStore() {
   }, [showToast]);
 
   const activateProPreview = useCallback(
-    (plan: 'monthly' | 'annual') => {
+    (plan: ProPlanId) => {
       setAccount((prev) => ({
         ...prev,
         isPro: true,
         proPlan: plan,
-        streakFreezesLeft: 2,
+        streakFreezesLeft: plan === 'session_2026_27' ? 10 : 2,
       }));
       fireCelebrationConfetti();
-      showToast('Student Partner Pro unlocked in preview mode!');
+      const label =
+        plan === 'session_2026_27'
+          ? 'Full 2026-27 Session Pass'
+          : plan === 'crash_30'
+          ? '30-Day Exam Crash Pass'
+          : 'Student Partner Pro';
+      showToast(`${label} unlocked in preview mode!`);
     },
     [showToast]
   );
@@ -270,6 +288,11 @@ export function useStudyStore() {
       (account.dailyGenerationsDate === TODAY() ? account.dailyGenerationsUsed : 0)
   );
 
+  const freeHandwritingScansLeft = Math.max(
+    0,
+    FREE_HANDWRITING_TRIAL_SCANS - account.handwritingScansUsed
+  );
+
   return {
     profile,
     accuracy,
@@ -279,6 +302,7 @@ export function useStudyStore() {
     isDark,
     toast,
     remainingFreeGenerations,
+    freeHandwritingScansLeft,
     showToast,
     toggleDarkMode,
     recordQuestionAttempt,
@@ -288,6 +312,7 @@ export function useStudyStore() {
     clearMissedQuestion: removeWeakSpot,
     canGenerate,
     consumeGeneration,
+    consumeHandwritingScan,
     saveToVault,
     deleteFromVault,
     signInLocal,

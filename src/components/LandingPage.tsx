@@ -157,8 +157,8 @@ export function LandingPage({
                 rapid-fire mode
               </span>
               <span>
-                <strong className="font-mono tabular-nums text-slate-900 dark:text-white">₹99/mo</strong>{' '}
-                optional Pro upgrade
+                <strong className="font-mono tabular-nums text-slate-900 dark:text-white">₹99</strong>{' '}
+                one-time exam pass
               </span>
             </div>
           </div>
@@ -479,7 +479,7 @@ export function LandingPage({
               className="inline-flex items-center justify-center gap-2 px-5 py-3 min-h-[44px] rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-sm font-bold transition-colors cursor-pointer whitespace-nowrap self-start sm:self-auto"
             >
               <Crown className="w-4 h-4" />
-              <span>Upgrade to Pro (₹99/mo)</span>
+              <span>Get Exam Pass (from ₹99)</span>
             </button>
           </div>
 
@@ -494,21 +494,21 @@ export function LandingPage({
                     Free <span className="font-mono font-normal text-slate-500">(₹0)</span>
                   </th>
                   <th className="py-4 px-6 font-semibold text-indigo-600 dark:text-indigo-400">
-                    Student Partner Pro{' '}
-                    <span className="font-mono font-normal">(₹99/mo)</span>
+                    One-Time Exam Pass{' '}
+                    <span className="font-mono font-normal">(₹99 / ₹199)</span>
                   </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200/80 dark:divide-slate-800/80 text-sm">
                 {[
+                  ['Board Examiner Handwritten Answer Grader', '1 free trial scan', 'Unlimited scans'],
+                  ['Top 30 Most Likely 2026-27 Exam Questions', false, true],
                   ['AI Exam Question & Cheat Sheet Generations', '5 per day', 'Unlimited daily'],
                   ['60-Second Rapid Fire & Flashcard Swipe', true, true],
                   ['Sample Paper Hub & 25-Min Focus Timer', true, true],
-                  ['Daily Streaks, XP & Achievement Badges', true, true],
                   ['AI Study Vault (Folders & Instant Search)', 'Up to 10 items', 'Unlimited organized vault'],
                   ['Full-Length 40 & 80-Mark Printable Mock Papers', false, true],
                   ['Personal AI Weak-Area Coach (Daily 5-Min Drills)', false, true],
-                  ['Monthly Streak Freezes', '0 included', '2 per month'],
                 ].map(([label, free, pro]) => (
                   <tr key={String(label)}>
                     <td className="py-4 px-6 font-medium text-slate-800 dark:text-slate-200">

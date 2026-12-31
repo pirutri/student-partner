@@ -3,6 +3,7 @@ import {
   BookmarkPlus,
   CheckCircle2,
   FileUp,
+  Flame,
   Loader2,
   Lock,
   Printer,
@@ -26,11 +27,13 @@ import { HandwritingGrader } from './HandwritingGrader';
 import { PrintableBoardPaper } from './PrintableBoardPaper';
 
 interface GeneratorViewProps {
-  initialTab: 'questions' | 'cheatsheet' | 'mock';
+  initialTab: 'questions' | 'cheatsheet' | 'top30' | 'mock';
   profile: StudentProfile;
   remainingFreeGenerations: number;
+  freeHandwritingScansLeft: number;
   canGenerate: () => boolean;
   onConsumeGeneration: () => void;
+  onConsumeFreeScan: () => void;
   onRecordQuestionAttempt: (opts: {
     isCorrect: boolean;
     missed?: Omit<MissedQuestion, 'missedAt' | 'attempts'>;
@@ -44,8 +47,10 @@ export function GeneratorView({
   initialTab,
   profile,
   remainingFreeGenerations,
+  freeHandwritingScansLeft,
   canGenerate,
   onConsumeGeneration,
+  onConsumeFreeScan,
   onRecordQuestionAttempt,
   onSaveToVault,
   onOpenPro,
@@ -61,7 +66,7 @@ export function GeneratorView({
     getDeletedTopics,
     getSubjectEntry,
   } = useMasterSyllabus();
-  const [tab, setTab] = useState<'questions' | 'cheatsheet' | 'mock'>(initialTab);
+  const [tab, setTab] = useState<'questions' | 'cheatsheet' | 'top30' | 'mock'>(initialTab);
   const [classLevel, setClassLevel] = useState(profile.classLevel);
   const [board, setBoard] = useState(() => normalizeBoard(profile.board));
   const subjects = useMemo(() => getSubjects(board, classLevel), [getSubjects, board, classLevel]);
@@ -155,13 +160,13 @@ export function GeneratorView({
   };
 
   const handleGenerate = async () => {
-    if (tab === 'mock' && !profile.isPro) {
+    if ((tab === 'mock' || tab === 'top30') && !profile.isPro) {
       onOpenPro();
       return;
     }
     if (!canGenerate()) {
       onOpenPro();
-      onShowToast('Daily free generation limit reached. Upgrade to Pro for unlimited access.');
+      onShowToast('Daily free generation limit reached. Unlock an Exam Pass for unlimited access.');
       return;
     }
 
@@ -198,16 +203,25 @@ export function GeneratorView({
           subject,
           chapter: activeTopic,
           sourceText,
-          difficulty,
-          mode: tab === 'mock' ? (mockMarks === 80 ? 'mock_80' : 'mock_40') : 'practice',
-          totalMarks: tab === 'mock' ? mockMarks : 15,
+          difficulty: tab === 'top30' ? 'Hard' : difficulty,
+          mode:
+            tab === 'top30'
+              ? 'top30'
+              : tab === 'mock'
+              ? mockMarks === 80
+                ? 'mock_80'
+                : 'mock_40'
+              : 'practice',
+          totalMarks: tab === 'top30' ? 60 : tab === 'mock' ? mockMarks : 15,
           attachment,
         });
         setPaper(res);
         setCheatSheet(null);
         onConsumeGeneration();
         onShowToast(
-          tab === 'mock'
+          tab === 'top30'
+            ? 'Top 30 Most Likely 2026–27 questions ready!'
+            : tab === 'mock'
             ? `${mockMarks}-mark mock paper generated!`
             : 'Blueprint question set generated!'
         );
@@ -306,6 +320,10 @@ export function GeneratorView({
           {[
             { id: 'questions' as const, label: 'Exam Questions' },
             { id: 'cheatsheet' as const, label: 'Cheat Sheet' },
+            {
+              id: 'top30' as const,
+              label: profile.isPro ? 'Top 30 Likely' : 'Top 30 Likely (Pro)',
+            },
             { id: 'mock' as const, label: profile.isPro ? 'Mock Paper' : 'Mock Paper (Pro)' },
           ].map((t) => (
             <button
@@ -440,6 +458,18 @@ export function GeneratorView({
           </div>
         </div>
 
+        {tab === 'top30' && (
+          <div className="rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/70 px-4 py-3 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2.5">
+            <Flame className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+            <p className="leading-relaxed">
+              <strong>Top 30 Most Likely {activeSession} Exam Questions:</strong> Generates the
+              highest-weightage NCERT Exemplar, Competency, Assertion-Reasoning, Case-Study, and
+              Long Answer questions strictly from the selected chapter with exact step-by-step
+              marking schemes.
+            </p>
+          </div>
+        )}
+
         {activeSubjectEntry && (
           <div className="rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 px-4 py-3 text-xs text-slate-600 dark:text-slate-400 space-y-1">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -519,18 +549,26 @@ export function GeneratorView({
             >
               {loading ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
-              ) : tab === 'mock' && !profile.isPro ? (
+              ) : (tab === 'mock' || tab === 'top30') && !profile.isPro ? (
                 <Lock className="w-4 h-4" />
+              ) : tab === 'top30' ? (
+                <Flame className="w-4 h-4" />
               ) : null}
               <span>
                 {loading
-                  ? 'Building...'
+                  ? tab === 'top30'
+                    ? 'Predicting Top 30...'
+                    : 'Building...'
                   : tab === 'cheatsheet'
                   ? 'Create Cheat Sheet'
+                  : tab === 'top30'
+                  ? profile.isPro
+                    ? 'Generate Top 30 Likely Questions'
+                    : 'Unlock Top 30 Mode (₹99 Pass)'
                   : tab === 'mock'
                   ? profile.isPro
                     ? `Build ${mockMarks}-Mark Paper`
-                    : 'Unlock Mock Builder'
+                    : 'Unlock Mock Builder (₹99 Pass)'
                   : 'Generate Questions'}
               </span>
             </button>
@@ -732,6 +770,10 @@ export function GeneratorView({
                       officialAnswer={q.answer}
                       board={paper.meta?.board || board}
                       subject={paper.meta?.subject || subject}
+                      isPro={profile.isPro}
+                      freeScansLeft={freeHandwritingScansLeft}
+                      onConsumeFreeScan={onConsumeFreeScan}
+                      onOpenPro={onOpenPro}
                     />
                   )}
                 </div>
