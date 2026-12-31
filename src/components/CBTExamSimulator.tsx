@@ -15,8 +15,11 @@ import {
 import type { OfficialPaper } from '../data/officialPapers';
 import { fireCelebrationConfetti } from '../hooks/useStudyStore';
 import type { MissedQuestion } from '../types/study';
+import { AdSlotBottom } from './AdSlotBanner';
 import { HandwritingGrader } from './HandwritingGrader';
 import { PrintableBoardPaper } from './PrintableBoardPaper';
+import { RecommendedBooksCard } from './RecommendedBooksCard';
+import { WhatsAppShareButton } from './WhatsAppShareButton';
 
 interface CBTExamSimulatorProps {
   paper: OfficialPaper;
@@ -456,6 +459,25 @@ export function CBTExamSimulator({
               </div>
             );
           })}
+        </div>
+
+        {/* Post-exam sharing, book recommendations & ad slot (ONLY after submission) */}
+        <div className="space-y-5 no-print pt-2">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/50 dark:bg-emerald-950/20 p-4">
+            <p className="text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200">
+              Challenge friends to beat your score of <strong>{totalMcqRight}/{totalMcqs}</strong> ({mcqPct}%) on this paper!
+            </p>
+            <WhatsAppShareButton
+              title={paper.title}
+              subtitle={`I scored ${totalMcqRight}/${totalMcqs} (${mcqPct}%) in Real Exam Mode! Try it free:`}
+            />
+          </div>
+          <RecommendedBooksCard
+            board={paper.board}
+            classLevel={paper.classLevel}
+            subject={paper.subject}
+          />
+          <AdSlotBottom />
         </div>
       </div>
     );

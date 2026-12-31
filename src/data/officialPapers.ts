@@ -1,12 +1,14 @@
-import { OFFICIAL_PAPERS_PART_A } from './officialPapersPartA';
-import { OFFICIAL_PAPERS_PART_B } from './officialPapersPartB';
+import { CBSE_MIDDLE_PAPERS } from './papers/cbseMiddlePapers';
+import { CBSE_CLASS_9_10_PAPERS } from './papers/cbseClass9And10Papers';
+import { CBSE_SENIOR_AND_STATE_PAPERS } from './papers/cbseSeniorAndStatePapers';
 import type { OfficialPaper, OfficialQuestion, OfficialQuestionType } from './officialPaperTypes';
 
 export type { OfficialPaper, OfficialQuestion, OfficialQuestionType };
 
 export const OFFICIAL_PAPERS: OfficialPaper[] = [
-  ...OFFICIAL_PAPERS_PART_A,
-  ...OFFICIAL_PAPERS_PART_B,
+  ...CBSE_MIDDLE_PAPERS,
+  ...CBSE_CLASS_9_10_PAPERS,
+  ...CBSE_SENIOR_AND_STATE_PAPERS,
 ];
 
 export const OFFICIAL_BOARDS = Array.from(new Set(OFFICIAL_PAPERS.map((p) => p.board)));

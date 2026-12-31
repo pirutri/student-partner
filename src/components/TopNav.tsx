@@ -1,5 +1,6 @@
 import {
   BookOpenCheck,
+  FileDown,
   FolderKanban,
   Home,
   LayoutGrid,
@@ -20,6 +21,7 @@ const APP_LINKS: { id: AppView; label: string }[] = [
   { id: 'generator', label: 'Generator' },
   { id: 'practice', label: 'Practice' },
   { id: 'papers', label: 'Sample Papers' },
+  { id: 'pdf-library', label: 'PDF Library' },
   { id: 'vault', label: 'Study Vault' },
 ];
 
@@ -120,12 +122,13 @@ export function TopNav({ view, onNavigate, isSignedIn, onOpenAuth }: TopNavProps
           aria-label="Mobile navigation"
           className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-16 pb-safe bg-white/95 dark:bg-slate-950/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 no-print"
         >
-          <div className="grid grid-cols-5 h-full max-w-lg mx-auto">
+          <div className="grid grid-cols-6 h-full max-w-lg mx-auto">
             {[
               { id: 'dashboard' as AppView, label: 'Home', Icon: Home },
               { id: 'generator' as AppView, label: 'Generate', Icon: Sparkles },
               { id: 'practice' as AppView, label: 'Practice', Icon: Zap },
               { id: 'papers' as AppView, label: 'Papers', Icon: BookOpenCheck },
+              { id: 'pdf-library' as AppView, label: 'PDFs', Icon: FileDown },
               { id: 'vault' as AppView, label: 'Vault', Icon: FolderKanban },
             ].map(({ id, label, Icon }) => {
               const active =

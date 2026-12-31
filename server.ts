@@ -582,6 +582,148 @@ app.delete('/api/syllabus/custom', (req: Request, res: Response) => {
   }
 });
 
+const EXAM_QUESTION_ITEM_SCHEMA = {
+  type: 'object',
+  properties: {
+    id: { type: 'string' },
+    section: { type: 'string' },
+    type: {
+      type: 'string',
+      enum: ['MCQ', 'Assertion-Reasoning', 'Case-Study', 'Short Answer', 'Long Answer'],
+    },
+    marks: { type: 'integer' },
+    difficulty: { type: 'string', enum: ['Easy', 'Moderate', 'Hard'] },
+    topic: { type: 'string' },
+    casePassage: { type: 'string' },
+    question: { type: 'string' },
+    options: {
+      type: 'array',
+      items: { type: 'string' },
+    },
+    correctIndex: { type: 'integer' },
+    answer: { type: 'string' },
+    markingScheme: {
+      type: 'array',
+      items: { type: 'string' },
+    },
+  },
+  required: [
+    'id',
+    'section',
+    'type',
+    'marks',
+    'difficulty',
+    'topic',
+    'question',
+    'options',
+    'correctIndex',
+    'answer',
+    'markingScheme',
+  ],
+};
+
+interface RawGeneratedQuestion {
+  id?: string;
+  section?: string;
+  type?: 'MCQ' | 'Assertion-Reasoning' | 'Case-Study' | 'Short Answer' | 'Long Answer';
+  marks?: number;
+  difficulty?: 'Easy' | 'Moderate' | 'Hard';
+  topic?: string;
+  casePassage?: string;
+  question?: string;
+  options?: string[];
+  correctIndex?: number;
+  answer?: string;
+  markingScheme?: string[];
+}
+
+function normalizeGeneratedQuestion(
+  q: RawGeneratedQuestion,
+  idx: number,
+  prefix: string,
+  fallbackSection: string,
+  fallbackType: RawGeneratedQuestion['type'],
+  fallbackMarks: number,
+  fallbackTopic: string
+) {
+  const type = q.type || fallbackType || 'MCQ';
+  const isObj = type === 'MCQ' || type === 'Assertion-Reasoning';
+  const rawOptions = Array.isArray(q.options) ? q.options.map(String).slice(0, 4) : [];
+  const options = isObj ? rawOptions : rawOptions.length >= 2 ? rawOptions : [];
+  const correctIndex =
+    options.length > 0 ? Math.max(0, Math.min(options.length - 1, Number(q.correctIndex) || 0)) : -1;
+  return {
+    id: q.id || `${prefix}-q${idx + 1}`,
+    section: String(q.section || fallbackSection),
+    type,
+    marks: Math.max(1, Number(q.marks) || fallbackMarks),
+    difficulty: q.difficulty || 'Moderate',
+    topic: String(q.topic || fallbackTopic),
+    casePassage: q.casePassage ? String(q.casePassage) : undefined,
+    question: String(q.question || '').trim(),
+    options,
+    correctIndex,
+    answer: String(q.answer || (options.length > 0 && correctIndex >= 0 ? options[correctIndex] : '')).trim(),
+    markingScheme: Array.isArray(q.markingScheme)
+      ? q.markingScheme.map(String).filter(Boolean)
+      : [],
+  };
+}
+
+async function generateQuestionBatch(opts: {
+  sylCtx: ReturnType<typeof resolveActiveSyllabusContext>;
+  strictRules: string;
+  antiRepeatBlock: string;
+  batchPrompt: string;
+  sourceText?: string;
+  attachment?: { data: string; mimeType: string; name?: string };
+  maxOutputTokens?: number;
+}): Promise<RawGeneratedQuestion[]> {
+  const prompt = [
+    `You are a senior ${opts.sylCtx.board} & Indian school board paper setter for Session ${opts.sylCtx.session}.`,
+    `Context: ${opts.sylCtx.classLevel} · ${opts.sylCtx.board} · ${opts.sylCtx.subject}${
+      opts.sylCtx.chapter ? ` · Topic/Chapter: ${opts.sylCtx.chapter}` : ''
+    }.`,
+    opts.strictRules,
+    opts.antiRepeatBlock,
+    opts.batchPrompt,
+    opts.sourceText ? `Reference chapter text / student notes:\n"""\n${opts.sourceText}\n"""` : '',
+    opts.attachment?.data
+      ? 'Also analyze the attached note image or PDF document carefully and base questions strictly on its concepts.'
+      : '',
+    'Every question MUST include: accurate board-level wording, explicit marks, difficulty (Easy, Moderate, or Hard), clear topic tag strictly inside the allowed chapter(s), and a concise step-by-step marking-scheme answer.',
+    'For MCQs and Assertion-Reasoning questions, provide EXACTLY 4 options and set correctIndex (0-3).',
+    'For Case-Study questions, include a realistic 3-4 sentence passage in casePassage and concise sub-questions inside question (leave options as [] and correctIndex as -1 unless single-MCQ).',
+    'For Short Answer and Long Answer subjective questions, leave options as [] and correctIndex as -1.',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+
+  const response = await generateWithFallback({
+    contents: buildMultimodalContents(prompt, opts.attachment),
+    config: {
+      maxOutputTokens: opts.maxOutputTokens || 12288,
+      systemInstruction: `You are strictly locked to the ${opts.sylCtx.session} ${opts.sylCtx.board} official syllabus. NEVER ask out-of-syllabus, higher-grade, or deleted/rationalized topics. Return strictly valid JSON matching the requested schema. Use clear textbook notation (Unicode symbols like ², ³, →, Δ, π, √, θ where helpful).`,
+      responseMimeType: 'application/json',
+      responseJsonSchema: {
+        type: 'object',
+        properties: {
+          questions: {
+            type: 'array',
+            items: EXAM_QUESTION_ITEM_SCHEMA,
+          },
+        },
+        required: ['questions'],
+      },
+    },
+  });
+
+  const parsed = JSON.parse(sanitizeJsonText(response.text)) as {
+    questions?: RawGeneratedQuestion[];
+  };
+  return Array.isArray(parsed.questions) ? parsed.questions.filter((q) => Boolean(q?.question)) : [];
+}
+
 app.post('/api/generate-questions', async (req: Request, res: Response) => {
   if (!ensureGeminiConfigured(res)) return;
 
@@ -607,7 +749,8 @@ app.post('/api/generate-questions', async (req: Request, res: Response) => {
     const cleanSeen = sanitizeSeenQuestions(seenQuestions);
     const cleanSeed = String(randomSeed || `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`).slice(0, 64);
     const isDemo = mode === 'demo';
-    const isMock = mode === 'mock_40' || mode === 'mock_80';
+    const isMock80 = mode === 'mock_80';
+    const isMock = mode === 'mock_40' || isMock80;
     const isTopicDrill = mode === 'topic_drill';
     const isTop30 = mode === 'top30';
 
@@ -629,14 +772,119 @@ app.post('/api/generate-questions', async (req: Request, res: Response) => {
     );
     const antiRepeatBlock = buildAntiRepetitionBlock(cleanSeen, cleanSeed);
 
+    // Multi-step reliable generation for full-length 80-mark / 39-question board paper
+    if (isMock80) {
+      const part1Prompt = `Generate PART 1 ONLY (Section A — 20 questions, 1 mark each = 20 marks):
+- EXACTLY 16 MCQs (type: "MCQ", section: "Section A", marks: 1, 4 options, correctIndex 0-3). Mix conceptual, numerical, lab-activity, and real-life competency MCQs.
+- EXACTLY 4 Assertion-Reasoning Questions (type: "Assertion-Reasoning", section: "Section A", marks: 1). Every A-R question must clearly state "Assertion (A): ...\\nReason (R): ..." and use the 4 standard A/B/C/D options.
+Keep markingScheme to 1–2 concise bullets explaining why the right option is correct.`;
+
+      const part2Prompt = `Generate PART 2 ONLY (Section B + Section C — 13 questions, 33 marks):
+- EXACTLY 6 Very Short Answer Questions (type: "Short Answer", section: "Section B", marks: 2, options: [], correctIndex: -1). Crisp 2-mark board questions.
+- EXACTLY 7 Short Answer Questions (type: "Short Answer", section: "Section C", marks: 3, options: [], correctIndex: -1). Include numericals, differences, reasoning, and NCERT activity questions.
+Give 2–3 exact step-by-step marking points per question (e.g., "[1 mark] Formula/concept").`;
+
+      const part3Prompt = `Generate PART 3 ONLY (Section D + Section E — 6 questions, 27 marks):
+- EXACTLY 3 Long Answer Questions (type: "Long Answer", section: "Section D", marks: 5, options: [], correctIndex: -1). Rigorous 5-mark board questions with sub-parts (a), (b), (c) where suitable.
+- EXACTLY 3 Case-Study / Source-Based Competency Questions (type: "Case-Study", section: "Section E", marks: 4, options: [], correctIndex: -1). Each MUST have a rich 3–4 sentence realistic casePassage and sub-questions (i), (ii), (iii) totaling 4 marks.
+Give clear step-by-step marking points totaling the exact marks.`;
+
+      const [rawPart1, rawPart2, rawPart3] = await Promise.all([
+        generateQuestionBatch({
+          sylCtx,
+          strictRules,
+          antiRepeatBlock,
+          batchPrompt: part1Prompt,
+          sourceText: cleanSource,
+          attachment,
+          maxOutputTokens: 12288,
+        }),
+        generateQuestionBatch({
+          sylCtx,
+          strictRules,
+          antiRepeatBlock,
+          batchPrompt: part2Prompt,
+          sourceText: cleanSource,
+          attachment,
+          maxOutputTokens: 12288,
+        }),
+        generateQuestionBatch({
+          sylCtx,
+          strictRules,
+          antiRepeatBlock,
+          batchPrompt: part3Prompt,
+          sourceText: cleanSource,
+          attachment,
+          maxOutputTokens: 12288,
+        }),
+      ]);
+
+      const mergedQuestions = [
+        ...rawPart1.map((q, i) =>
+          normalizeGeneratedQuestion(
+            q,
+            i,
+            `m80-a-${cleanSeed}`,
+            'Section A',
+            i < 16 ? 'MCQ' : 'Assertion-Reasoning',
+            1,
+            cleanChapter || sylCtx.subject
+          )
+        ),
+        ...rawPart2.map((q, i) =>
+          normalizeGeneratedQuestion(
+            q,
+            rawPart1.length + i,
+            `m80-bc-${cleanSeed}`,
+            i < 6 ? 'Section B' : 'Section C',
+            'Short Answer',
+            i < 6 ? 2 : 3,
+            cleanChapter || sylCtx.subject
+          )
+        ),
+        ...rawPart3.map((q, i) =>
+          normalizeGeneratedQuestion(
+            q,
+            rawPart1.length + rawPart2.length + i,
+            `m80-de-${cleanSeed}`,
+            i < 3 ? 'Section D' : 'Section E',
+            i < 3 ? 'Long Answer' : 'Case-Study',
+            i < 3 ? 5 : 4,
+            cleanChapter || sylCtx.subject
+          )
+        ),
+      ].map((q, idx) => ({ ...q, id: `mock80-${cleanSeed}-q${idx + 1}` }));
+
+      const computedMarks = mergedQuestions.reduce((acc, q) => acc + q.marks, 0) || 80;
+      console.log(`[Mock 80] Generated ${mergedQuestions.length} questions / ${computedMarks} marks`);
+
+      res.json({
+        title: `${sylCtx.board} ${sylCtx.classLevel} ${sylCtx.subject} — Full-Length 80-Mark Mock Paper (${sylCtx.session})`,
+        durationMinutes: 180,
+        totalMarks: computedMarks,
+        generalInstructions: [
+          `This question paper contains ${mergedQuestions.length} questions divided into five sections: A, B, C, D, and E.`,
+          'Section A (Q1–Q20): 16 MCQs and 4 Assertion-Reasoning questions of 1 mark each (20 marks).',
+          'Section B (Q21–Q26): 6 Very Short Answer questions of 2 marks each (12 marks).',
+          'Section C (Q27–Q33): 7 Short Answer questions of 3 marks each (21 marks).',
+          'Section D (Q34–Q36): 3 Long Answer questions of 5 marks each (15 marks).',
+          'Section E (Q37–Q39): 3 Case-Study / Source-Based Competency questions of 4 marks each (12 marks).',
+        ],
+        questions: mergedQuestions,
+        meta: {
+          classLevel: sylCtx.classLevel,
+          board: sylCtx.board,
+          subject: sylCtx.subject,
+          chapter: cleanChapter || 'Full Syllabus',
+          session: sylCtx.session,
+          generatedAt: new Date().toISOString(),
+        },
+      });
+      return;
+    }
+
     const paperTargetMarks =
-      mode === 'mock_80'
-        ? 80
-        : mode === 'mock_40'
-        ? 40
-        : isTop30
-        ? 60
-        : Number(totalMarks) || 20;
+      mode === 'mock_40' ? 40 : isTop30 ? 60 : Number(totalMarks) || 20;
     const blueprintInstructions = isDemo
       ? 'Generate EXACTLY 3 authentic exam questions following the official competency mix: 1 Case-Study/Competency Assertion-Reasoning (1 mark), 1 Standard MCQ (1 mark), and 1 Short Answer (2 marks) with step-by-step marking-scheme answers.'
       : isTop30
@@ -1341,6 +1589,345 @@ app.post('/api/adaptive-question', async (req: Request, res: Response) => {
       difficulty: allowedDiff,
       options: Array.isArray(parsed.options) ? parsed.options.slice(0, 4).map(String) : [],
       correctIndex: Math.max(0, Math.min(3, Number(parsed.correctIndex) || 0)),
+    });
+  } catch (err) {
+    const { status, message } = extractGeminiError(err);
+    res.status(status).json({ error: message });
+  }
+});
+
+// ============================================================================
+// Class 6-12 PDF Library & Generator (Notes, 40-Q Worksheet, Top 30 Bank)
+// ============================================================================
+app.post('/api/generate-pdf-content', async (req: Request, res: Response) => {
+  if (!ensureGeminiConfigured(res)) return;
+
+  try {
+    const {
+      pdfType = 'notes',
+      board = 'CBSE',
+      classLevel = 'Class 10',
+      subject = 'Science',
+      chapter = '',
+      allowedChapters = [],
+      deletedTopics = [],
+      seenQuestions = [],
+      randomSeed = '',
+    } = req.body ?? {};
+
+    const cleanType = ['notes', 'worksheet40', 'top30'].includes(String(pdfType))
+      ? (String(pdfType) as 'notes' | 'worksheet40' | 'top30')
+      : 'notes';
+    const cleanChapter = String(chapter || '').slice(0, 200).trim();
+    const cleanSeen = sanitizeSeenQuestions(seenQuestions);
+    const cleanSeed = String(randomSeed || `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`).slice(0, 64);
+
+    if (!cleanChapter) {
+      res.status(400).json({ error: 'Please select a chapter to generate this PDF.' });
+      return;
+    }
+
+    const sylCtx = resolveActiveSyllabusContext(
+      String(board || 'CBSE'),
+      String(classLevel || 'Class 10'),
+      String(subject || 'Science'),
+      cleanChapter
+    );
+    const strictRules = buildStrictSyllabusRules(
+      sylCtx,
+      Array.isArray(allowedChapters) ? allowedChapters : undefined,
+      Array.isArray(deletedTopics) ? deletedTopics : undefined
+    );
+    const antiRepeatBlock = buildAntiRepetitionBlock(cleanSeen, cleanSeed);
+
+    if (cleanType === 'notes') {
+      const notesPrompt = [
+        `Create a publication-grade, print-ready A4 "Chapter Master Revision Notes & Formula/Keyword Sheet" for ${sylCtx.board} ${sylCtx.classLevel} ${sylCtx.subject} (${sylCtx.session}).`,
+        `Target Chapter: "${cleanChapter}".`,
+        strictRules,
+        'Fill EVERY field richly and accurately strictly from the current NCERT/board textbook:',
+        '- title: Official chapter sheet title',
+        '- subtitle: Short revision subtitle (e.g., "Complete Master Notes · Formulas · Key Terms · Flow Diagram")',
+        '- summary: Crisp 3-sentence big-picture summary of the entire chapter',
+        '- conceptHighlights: 4–6 structured topic blocks, each with heading and 4–6 crisp bullet points covering EVERY major sub-topic & NCERT activity',
+        '- formulaTable: 5–10 formulas/rules/laws/grammar structures/historical frameworks with name, formulaOrRule, unitOrCondition, and usage',
+        '- comparisonTable: 1 high-yield comparison table (caption, 3–4 headers, 4–6 rows — e.g., Differences between key concepts, processes, or reactions)',
+        '- diagramTitle & diagramFlowSteps: 4–6 sequential steps for a clean process flow / concept map SVG diagram',
+        '- keyTerms: 6–10 exact board-scoring NCERT definitions/keywords',
+        '- examTraps: 4–6 common mistakes students make in board exams',
+        '- mnemonics: 3–5 memorable memory tricks / acronyms',
+      ].join('\n\n');
+
+      const response = await generateWithFallback({
+        contents: notesPrompt,
+        config: {
+          maxOutputTokens: 12288,
+          systemInstruction: `Stay 100% inside the ${sylCtx.session} ${sylCtx.board} syllabus and strictly exclude all deletedTopics. Return strictly valid JSON matching the schema. Use clean Unicode symbols (², ³, →, Δ, π, √, θ, °).`,
+          responseMimeType: 'application/json',
+          responseJsonSchema: {
+            type: 'object',
+            properties: {
+              title: { type: 'string' },
+              subtitle: { type: 'string' },
+              summary: { type: 'string' },
+              conceptHighlights: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    heading: { type: 'string' },
+                    points: { type: 'array', items: { type: 'string' } },
+                  },
+                  required: ['heading', 'points'],
+                },
+              },
+              formulaTable: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    name: { type: 'string' },
+                    formulaOrRule: { type: 'string' },
+                    unitOrCondition: { type: 'string' },
+                    usage: { type: 'string' },
+                  },
+                  required: ['name', 'formulaOrRule', 'unitOrCondition', 'usage'],
+                },
+              },
+              comparisonTable: {
+                type: 'object',
+                properties: {
+                  caption: { type: 'string' },
+                  headers: { type: 'array', items: { type: 'string' } },
+                  rows: {
+                    type: 'array',
+                    items: { type: 'array', items: { type: 'string' } },
+                  },
+                },
+                required: ['caption', 'headers', 'rows'],
+              },
+              diagramTitle: { type: 'string' },
+              diagramFlowSteps: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    label: { type: 'string' },
+                    detail: { type: 'string' },
+                  },
+                  required: ['label', 'detail'],
+                },
+              },
+              keyTerms: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    term: { type: 'string' },
+                    definition: { type: 'string' },
+                  },
+                  required: ['term', 'definition'],
+                },
+              },
+              examTraps: { type: 'array', items: { type: 'string' } },
+              mnemonics: { type: 'array', items: { type: 'string' } },
+            },
+            required: [
+              'title',
+              'subtitle',
+              'summary',
+              'conceptHighlights',
+              'formulaTable',
+              'comparisonTable',
+              'diagramTitle',
+              'diagramFlowSteps',
+              'keyTerms',
+              'examTraps',
+              'mnemonics',
+            ],
+          },
+        },
+      });
+
+      const parsed = JSON.parse(sanitizeJsonText(response.text));
+      res.json({
+        pdfType: 'notes',
+        ...parsed,
+        meta: {
+          board: sylCtx.board,
+          classLevel: sylCtx.classLevel,
+          subject: sylCtx.subject,
+          chapter: cleanChapter,
+          session: sylCtx.session,
+          generatedAt: new Date().toISOString(),
+        },
+      });
+      return;
+    }
+
+    if (cleanType === 'worksheet40') {
+      const part1Prompt = `Generate PART 1 ONLY of a 40-Question Practice Worksheet strictly from "${cleanChapter}" (20 Objective Questions, 1 mark each):
+- EXACTLY 14 Concept/Numerical/Activity MCQs (type: "MCQ", section: "Part A: Objective MCQs", marks: 1, 4 options, correctIndex 0-3).
+- EXACTLY 6 Assertion-Reasoning Questions (type: "Assertion-Reasoning", section: "Part B: Assertion-Reasoning", marks: 1, 4 standard A/B/C/D options).
+Include concise answer + 1–2 line detailed markingScheme solution for each.`;
+
+      const part2Prompt = `Generate PART 2 ONLY of a 40-Question Practice Worksheet strictly from "${cleanChapter}" (20 Subjective & Competency Questions):
+- EXACTLY 10 Short Answer Questions (type: "Short Answer", section: "Part C: Short Answer Practice", 2–3 marks each, options: [], correctIndex: -1).
+- EXACTLY 5 Long Answer Questions (type: "Long Answer", section: "Part D: Long Answer & Numericals", 5 marks each, options: [], correctIndex: -1).
+- EXACTLY 5 Case-Study / Source-Based Competency Questions (type: "Case-Study", section: "Part E: Case-Based Competency", 4 marks each, rich 3-sentence casePassage, options: [], correctIndex: -1).
+Provide clear step-by-step markingScheme points for EVERY question.`;
+
+      const [rawP1, rawP2] = await Promise.all([
+        generateQuestionBatch({
+          sylCtx,
+          strictRules,
+          antiRepeatBlock,
+          batchPrompt: part1Prompt,
+          maxOutputTokens: 12288,
+        }),
+        generateQuestionBatch({
+          sylCtx,
+          strictRules,
+          antiRepeatBlock,
+          batchPrompt: part2Prompt,
+          maxOutputTokens: 14336,
+        }),
+      ]);
+
+      const questions = [
+        ...rawP1.map((q, i) =>
+          normalizeGeneratedQuestion(
+            q,
+            i,
+            `ws40-a-${cleanSeed}`,
+            i < 14 ? 'Part A: Objective MCQs' : 'Part B: Assertion-Reasoning',
+            i < 14 ? 'MCQ' : 'Assertion-Reasoning',
+            1,
+            cleanChapter
+          )
+        ),
+        ...rawP2.map((q, i) =>
+          normalizeGeneratedQuestion(
+            q,
+            rawP1.length + i,
+            `ws40-b-${cleanSeed}`,
+            i < 10
+              ? 'Part C: Short Answer Practice'
+              : i < 15
+              ? 'Part D: Long Answer & Numericals'
+              : 'Part E: Case-Based Competency',
+            i < 10 ? 'Short Answer' : i < 15 ? 'Long Answer' : 'Case-Study',
+            i < 10 ? 2 : i < 15 ? 5 : 4,
+            cleanChapter
+          )
+        ),
+      ].map((q, idx) => ({ ...q, id: `ws40-${cleanSeed}-q${idx + 1}` }));
+
+      const totalMarks = questions.reduce((s, q) => s + q.marks, 0);
+      res.json({
+        pdfType: 'worksheet40',
+        title: `${cleanChapter} — 40-Question Practice Worksheet & Detailed Solutions`,
+        subtitle: `${sylCtx.board} · ${sylCtx.classLevel} · ${sylCtx.subject} · Session ${sylCtx.session}`,
+        durationMinutes: 120,
+        totalMarks,
+        generalInstructions: [
+          `Contains ${questions.length} graded practice questions covering every concept of "${cleanChapter}".`,
+          'Part A & B test rapid accuracy (MCQs & Assertion-Reasoning).',
+          'Part C, D & E build board-writing speed with Short, Long, and Case-Based competency questions.',
+          'Complete detailed step-by-step solutions are separated onto the final pages for self-checking.',
+        ],
+        questions,
+        meta: {
+          board: sylCtx.board,
+          classLevel: sylCtx.classLevel,
+          subject: sylCtx.subject,
+          chapter: cleanChapter,
+          session: sylCtx.session,
+          generatedAt: new Date().toISOString(),
+        },
+      });
+      return;
+    }
+
+    // top30 PDF bank — reliable 2-step generation (16 obj/AR + 14 case/SA/LA = 30 questions)
+    const t30Part1 = `Generate PART 1 ONLY of "Top 30 Most Likely ${sylCtx.session} Exam Questions" strictly from "${cleanChapter}" (16 High-Probability Objective Questions, 1 mark each):
+- EXACTLY 10 Highest-Weightage NCERT Exemplar & Competency MCQs (type: "MCQ", section: "Section A: High-Probability MCQs", marks: 1, 4 options, correctIndex 0-3).
+- EXACTLY 6 Tricky Assertion-Reasoning Questions (type: "Assertion-Reasoning", section: "Section B: Board Assertion-Reasoning", marks: 1, 4 standard A/B/C/D options).
+Include concise answer + markingScheme explanation for each.`;
+
+    const t30Part2 = `Generate PART 2 ONLY of "Top 30 Most Likely ${sylCtx.session} Exam Questions" strictly from "${cleanChapter}" (14 High-Weightage Competency & Subjective Questions):
+- EXACTLY 4 Case-Study / Source-Based Competency Questions (type: "Case-Study", section: "Section C: Most Likely Case-Studies", marks: 4, concise 3-sentence casePassage, options: [], correctIndex: -1).
+- EXACTLY 6 Repeated Short Answer Questions (type: "Short Answer", section: "Section D: High-Weightage Short Answers", marks: 3, options: [], correctIndex: -1).
+- EXACTLY 4 Most-Repeated Long Answer Questions (type: "Long Answer", section: "Section E: Topper Long Answers", marks: 5, options: [], correctIndex: -1).
+Include crisp step-by-step board markingScheme points totaling exact marks.`;
+
+    const [rawT1, rawT2] = await Promise.all([
+      generateQuestionBatch({
+        sylCtx,
+        strictRules,
+        antiRepeatBlock,
+        batchPrompt: t30Part1,
+        maxOutputTokens: 12288,
+      }),
+      generateQuestionBatch({
+        sylCtx,
+        strictRules,
+        antiRepeatBlock,
+        batchPrompt: t30Part2,
+        maxOutputTokens: 14336,
+      }),
+    ]);
+
+    const questions = [
+      ...rawT1.map((q, i) =>
+        normalizeGeneratedQuestion(
+          q,
+          i,
+          `t30-a-${cleanSeed}`,
+          i < 10 ? 'Section A: High-Probability MCQs' : 'Section B: Board Assertion-Reasoning',
+          i < 10 ? 'MCQ' : 'Assertion-Reasoning',
+          1,
+          cleanChapter
+        )
+      ),
+      ...rawT2.map((q, i) =>
+        normalizeGeneratedQuestion(
+          q,
+          rawT1.length + i,
+          `t30-b-${cleanSeed}`,
+          i < 4
+            ? 'Section C: Most Likely Case-Studies'
+            : i < 10
+            ? 'Section D: High-Weightage Short Answers'
+            : 'Section E: Topper Long Answers',
+          i < 4 ? 'Case-Study' : i < 10 ? 'Short Answer' : 'Long Answer',
+          i < 4 ? 4 : i < 10 ? 3 : 5,
+          cleanChapter
+        )
+      ),
+    ].map((q, idx) => ({ ...q, id: `top30pdf-${cleanSeed}-q${idx + 1}` }));
+
+    const totalMarks = questions.reduce((s, q) => s + q.marks, 0);
+    res.json({
+      pdfType: 'top30',
+      title: `Top 30 Most Likely ${sylCtx.session} Exam Questions — ${cleanChapter}`,
+      subtitle: `${sylCtx.board} · ${sylCtx.classLevel} · ${sylCtx.subject} Competency Bank`,
+      durationMinutes: 150,
+      totalMarks,
+      generalInstructions: [
+        `Curated highest-probability competency, Assertion-Reasoning, NCERT Exemplar, and long-answer questions for "${cleanChapter}".`,
+        'Strictly aligned with the 2026–27 syllabus; zero deleted or out-of-syllabus topics.',
+        'Official step-by-step marking scheme and model answers are provided on the final pages.',
+      ],
+      questions,
+      meta: {
+        board: sylCtx.board,
+        classLevel: sylCtx.classLevel,
+        subject: sylCtx.subject,
+        chapter: cleanChapter,
+        session: sylCtx.session,
+        generatedAt: new Date().toISOString(),
+      },
     });
   } catch (err) {
     const { status, message } = extractGeminiError(err);

@@ -8,6 +8,7 @@ export type AppView =
   | 'vault'
   | 'mock'
   | 'coach'
+  | 'pdf-library'
   | 'syllabus-updater';
 
 export type QuestionType =
@@ -231,3 +232,51 @@ export interface AdaptiveQuestion {
   explanation: string;
 }
 
+export type PdfLibraryType = 'notes' | 'worksheet40' | 'top30';
+
+export interface PdfNotesDocument {
+  pdfType: 'notes';
+  title: string;
+  subtitle: string;
+  summary: string;
+  conceptHighlights: { heading: string; points: string[] }[];
+  formulaTable: { name: string; formulaOrRule: string; unitOrCondition: string; usage: string }[];
+  comparisonTable: {
+    caption: string;
+    headers: string[];
+    rows: string[][];
+  };
+  diagramTitle: string;
+  diagramFlowSteps: { label: string; detail: string }[];
+  keyTerms: { term: string; definition: string }[];
+  examTraps: string[];
+  mnemonics: string[];
+  meta: {
+    board: string;
+    classLevel: string;
+    subject: string;
+    chapter: string;
+    session: string;
+    generatedAt: string;
+  };
+}
+
+export interface PdfWorksheetDocument {
+  pdfType: 'worksheet40' | 'top30';
+  title: string;
+  subtitle: string;
+  durationMinutes: number;
+  totalMarks: number;
+  generalInstructions: string[];
+  questions: ExamQuestion[];
+  meta: {
+    board: string;
+    classLevel: string;
+    subject: string;
+    chapter: string;
+    session: string;
+    generatedAt: string;
+  };
+}
+
+export type PdfLibraryDocument = PdfNotesDocument | PdfWorksheetDocument;

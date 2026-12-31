@@ -6,6 +6,8 @@ import type {
   FlashcardDeck,
   GeneratedPaper,
   MissedQuestion,
+  PdfLibraryDocument,
+  PdfLibraryType,
   RapidFireApiQuestion,
   WeakDrill,
 } from '../types/study';
@@ -221,6 +223,20 @@ export const studyApi = {
     return data as { ok: boolean; store: import('../data/masterSyllabus').CustomSyllabusStore };
   },
 
+  generatePdfContent(payload: {
+    pdfType: PdfLibraryType;
+    board: string;
+    classLevel: string;
+    subject: string;
+    chapter: string;
+    allowedChapters: string[];
+    deletedTopics: string[];
+    seenQuestions?: string[];
+    randomSeed?: string;
+  }): Promise<PdfLibraryDocument> {
+    return postJson<PdfLibraryDocument>('/api/generate-pdf-content', payload);
+  },
+
   getProviderEndpoints() {
     return {
       gemini: '/api/generate-questions',
@@ -228,6 +244,7 @@ export const studyApi = {
       flashcards: '/api/generate-flashcards',
       weakCoach: '/api/weak-area-drill',
       gradeHandwriting: '/api/grade-handwriting',
+      pdfContent: '/api/generate-pdf-content',
       customSyllabus: '/api/syllabus/custom',
       autoConvertSyllabus: '/api/syllabus/auto-convert',
     };

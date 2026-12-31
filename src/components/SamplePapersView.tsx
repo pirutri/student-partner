@@ -21,11 +21,14 @@ import {
 } from '../data/officialPapers';
 import { useMasterSyllabus } from '../hooks/useMasterSyllabus';
 import type { MissedQuestion, QuestionType, StudentProfile, VaultItem } from '../types/study';
+import { AdSlotBottom, AdSlotTop } from './AdSlotBanner';
 import { CBTExamSimulator } from './CBTExamSimulator';
 import { HandwritingGrader } from './HandwritingGrader';
 import { PrintableBoardPaper } from './PrintableBoardPaper';
+import { RecommendedBooksCard } from './RecommendedBooksCard';
 import { SyllabusBadge } from './SyllabusBadge';
 import { Top30QuestionsPanel } from './Top30QuestionsPanel';
+import { WhatsAppShareButton } from './WhatsAppShareButton';
 
 interface SamplePapersViewProps {
   profile: StudentProfile;
@@ -400,6 +403,24 @@ export function SamplePapersView({
             })}
           </div>
         </div>
+
+        <div className="mt-6 space-y-5 no-print">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/50 dark:bg-emerald-950/20 p-4">
+            <p className="text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200">
+              Practicing with classmates? Share this full 80-mark paper with your school group.
+            </p>
+            <WhatsAppShareButton
+              title={activePaper.title}
+              subtitle={`${activePaper.board} ${activePaper.classLevel} ${activePaper.subject} · ${activePaper.totalMarks} Marks / ${activePaper.questions.length} Qs`}
+            />
+          </div>
+          <RecommendedBooksCard
+            board={activePaper.board}
+            classLevel={activePaper.classLevel}
+            subject={activePaper.subject}
+          />
+          <AdSlotBottom />
+        </div>
       </div>
     );
   }
@@ -418,8 +439,9 @@ export function SamplePapersView({
             />
           </div>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            10 complete blueprint-accurate board papers plus official {activeSession} chapter
-            syllabi for Classes 6–12 across CBSE, ICSE & Bihar Board (BSEB).
+            {OFFICIAL_PAPERS.length} complete 80-mark / 39-question board sample papers plus
+            official {activeSession} chapter syllabi for Classes 6–12 across CBSE, ICSE & Bihar
+            Board (BSEB).
           </p>
         </div>
 
@@ -462,6 +484,8 @@ export function SamplePapersView({
           </button>
         </div>
       </div>
+
+      <AdSlotTop />
 
       {viewMode === 'top30' ? (
         <Top30QuestionsPanel
@@ -817,6 +841,8 @@ export function SamplePapersView({
           </div>
         </div>
       )}
+
+      <AdSlotBottom />
     </div>
   );
 }

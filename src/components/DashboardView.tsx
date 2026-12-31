@@ -3,6 +3,7 @@ import {
   ArrowRight,
   Award,
   BookOpenCheck,
+  FileDown,
   FileText,
   Flame,
   Pause,
@@ -258,7 +259,7 @@ export function DashboardView({
                   Sample Paper Hub
                 </h3>
                 <p className="mt-1 text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                  Filterable library of blueprint-accurate CBSE, ICSE, and competitive papers.
+                  18 full-length 80-mark (39-Q) CBSE, ICSE & Bihar Board papers with Study & Exam modes.
                 </p>
                 <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 dark:text-indigo-400 group-hover:translate-x-0.5 transition-transform">
                   Browse library <ArrowRight className="w-3.5 h-3.5" />
@@ -277,7 +278,7 @@ export function DashboardView({
                 100% Free · Unlocked
               </span>
             </div>
-            <div className="mt-4 grid sm:grid-cols-2 gap-4">
+            <div className="mt-4 grid sm:grid-cols-3 gap-4">
               <button
                 type="button"
                 onClick={() => onNavigate('mock')}
@@ -289,10 +290,29 @@ export function DashboardView({
                   </span>
                 </div>
                 <p className="mt-2 font-semibold text-slate-900 dark:text-white">
-                  40 & 80-mark printable board papers
+                  39-Q / 80-mark board papers
                 </p>
                 <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                   Complete Sections A–E with full answer key and PDF print export.
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('pdf-library')}
+                className="text-left rounded-2xl border border-emerald-200/80 dark:border-emerald-900/60 bg-emerald-50/40 dark:bg-emerald-950/20 p-5 hover:border-emerald-400 transition-colors cursor-pointer"
+              >
+                <div className="flex items-center justify-between gap-2 text-xs font-semibold">
+                  <span className="text-emerald-700 dark:text-emerald-400 inline-flex items-center gap-1">
+                    <FileDown className="w-3.5 h-3.5" />
+                    PDF Library & Generator
+                  </span>
+                </div>
+                <p className="mt-2 font-semibold text-slate-900 dark:text-white">
+                  Class 6–12 Notes & Worksheets
+                </p>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  Print-ready Notes PDF, 40-Q Worksheets & Top 30 Banks.
                 </p>
               </button>
 

@@ -5,6 +5,7 @@ import { LandingPage } from './components/LandingPage';
 import { AuthModal } from './components/Modals';
 import { InAppBrowserBanner } from './components/InAppBrowserBanner';
 import { OfflineBanner } from './components/PWAInstallButton';
+import { PdfLibraryView } from './components/PdfLibraryView';
 import { PracticeView } from './components/PracticeView';
 import { SamplePapersView } from './components/SamplePapersView';
 import { SyllabusUpdaterView } from './components/SyllabusUpdaterView';
@@ -133,6 +134,14 @@ function AppShell() {
             onConsumeFreeScan={store.consumeHandwritingScan}
             onSaveToVault={store.saveToVault}
             onRecordQuestionAttempt={store.recordQuestionAttempt}
+            onShowToast={store.showToast}
+          />
+        )}
+
+        {view === 'pdf-library' && (
+          <PdfLibraryView
+            profile={store.profile}
+            onSaveToVault={store.saveToVault}
             onShowToast={store.showToast}
           />
         )}

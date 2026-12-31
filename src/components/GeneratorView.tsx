@@ -27,8 +27,11 @@ import type {
   StudentProfile,
   VaultItem,
 } from '../types/study';
+import { AdSlotBottom } from './AdSlotBanner';
 import { HandwritingGrader } from './HandwritingGrader';
 import { PrintableBoardPaper } from './PrintableBoardPaper';
+import { RecommendedBooksCard } from './RecommendedBooksCard';
+import { WhatsAppShareButton } from './WhatsAppShareButton';
 
 interface GeneratorViewProps {
   initialTab: 'questions' | 'cheatsheet' | 'top30' | 'mock';
@@ -399,7 +402,7 @@ export function GeneratorView({
                 className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2.5 text-sm text-slate-900 dark:text-white min-h-[42px]"
               >
                 <option value={40}>40 Marks (Half-Yearly)</option>
-                <option value={80}>80 Marks (Full Board)</option>
+                <option value={80}>80 Marks (Full 39-Q Board Paper · Sec A–E)</option>
               </select>
             ) : (
               <select
@@ -765,6 +768,23 @@ export function GeneratorView({
             })}
           </div>
         </div>
+        <div className="space-y-5 no-print">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/50 dark:bg-emerald-950/20 p-4">
+            <p className="text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200">
+              Share this generated paper with classmates on WhatsApp — 100% free to practice & print!
+            </p>
+            <WhatsAppShareButton
+              title={paper.title}
+              subtitle={`${paper.meta?.board || board} ${paper.meta?.classLevel || classLevel} ${paper.meta?.subject || subject} · ${paper.totalMarks} Marks / ${paper.questions.length} Qs`}
+            />
+          </div>
+          <RecommendedBooksCard
+            board={paper.meta?.board || board}
+            classLevel={paper.meta?.classLevel || classLevel}
+            subject={paper.meta?.subject || subject}
+          />
+          <AdSlotBottom />
+        </div>
         </>
       )}
 
@@ -898,6 +918,26 @@ export function GeneratorView({
               )}
             </div>
           </div>
+        </div>
+      )}
+
+      {cheatSheet && (
+        <div className="space-y-5 no-print">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/50 dark:bg-emerald-950/20 p-4">
+            <p className="text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200">
+              Share this 1-page cheat sheet with friends on WhatsApp!
+            </p>
+            <WhatsAppShareButton
+              title={cheatSheet.title}
+              subtitle={`${cheatSheet.meta?.classLevel || classLevel} ${cheatSheet.meta?.subject || subject} Quick Revision Cheat Sheet`}
+            />
+          </div>
+          <RecommendedBooksCard
+            board={board}
+            classLevel={cheatSheet.meta?.classLevel || classLevel}
+            subject={cheatSheet.meta?.subject || subject}
+          />
+          <AdSlotBottom />
         </div>
       )}
     </div>

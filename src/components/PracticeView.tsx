@@ -36,7 +36,10 @@ import type {
   StudentProfile,
   WeakDrill,
 } from '../types/study';
+import { AdSlotBottom } from './AdSlotBanner';
+import { RecommendedBooksCard } from './RecommendedBooksCard';
 import { SyllabusBadge } from './SyllabusBadge';
+import { WhatsAppShareButton } from './WhatsAppShareButton';
 
 interface PracticeViewProps {
   initialTab: 'rapid' | 'adaptive' | 'drills' | 'flashcards' | 'coach';
@@ -1174,25 +1177,40 @@ export function PracticeView({
           )}
 
           {rfFinished && (
-            <div className="text-center max-w-md mx-auto py-8">
-              <p className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">
-                Sprint Complete
-              </p>
-              <p className="mt-2 font-mono tabular-nums font-extrabold text-5xl text-slate-900 dark:text-white">
-                {rfScore}
-              </p>
-              <p className="mt-2 text-sm text-slate-600 dark:text-slate-400 font-mono tabular-nums">
-                {rfCorrect}/{rfAnswered} right (
-                {rfAnswered > 0 ? Math.round((rfCorrect / rfAnswered) * 100) : 0}% accuracy)
-              </p>
-              <button
-                type="button"
-                onClick={startRapidFire}
-                className="mt-7 inline-flex items-center gap-2 px-6 py-3 min-h-[46px] rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold cursor-pointer"
-              >
-                <RotateCcw className="w-4 h-4" />
-                <span>Play Again</span>
-              </button>
+            <div className="space-y-6 py-6">
+              <div className="text-center max-w-md mx-auto">
+                <p className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">
+                  Sprint Complete
+                </p>
+                <p className="mt-2 font-mono tabular-nums font-extrabold text-5xl text-slate-900 dark:text-white">
+                  {rfScore}
+                </p>
+                <p className="mt-2 text-sm text-slate-600 dark:text-slate-400 font-mono tabular-nums">
+                  {rfCorrect}/{rfAnswered} right (
+                  {rfAnswered > 0 ? Math.round((rfCorrect / rfAnswered) * 100) : 0}% accuracy)
+                </p>
+                <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={startRapidFire}
+                    className="inline-flex items-center gap-2 px-6 py-3 min-h-[46px] rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold cursor-pointer"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                    <span>Play Again</span>
+                  </button>
+                  <WhatsAppShareButton
+                    title={`Rapid Fire 60s Score: ${rfScore} pts`}
+                    subtitle={`${selBoard} ${selClass} ${selSubject} · ${rfCorrect}/${rfAnswered} right! Can you beat me?`}
+                    label="Share Score on WhatsApp"
+                  />
+                </div>
+              </div>
+              <RecommendedBooksCard
+                board={selBoard}
+                classLevel={selClass}
+                subject={selSubject}
+              />
+              <AdSlotBottom />
             </div>
           )}
         </div>
