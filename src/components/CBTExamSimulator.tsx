@@ -469,7 +469,9 @@ export function CBTExamSimulator({
             </p>
             <WhatsAppShareButton
               title={paper.title}
-              subtitle={`I scored ${totalMcqRight}/${totalMcqs} (${mcqPct}%) in Real Exam Mode! Try it free:`}
+              scoreText={`${totalMcqRight}/${totalMcqs} (${mcqPct}% accuracy)`}
+              subtitle="Completed in Real CBT Exam Mode!"
+              label="Challenge Classmates on WhatsApp"
             />
           </div>
           <RecommendedBooksCard

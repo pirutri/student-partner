@@ -237,6 +237,24 @@ export const studyApi = {
     return postJson<PdfLibraryDocument>('/api/generate-pdf-content', payload);
   },
 
+  askMentor(payload: {
+    message: string;
+    language: 'english' | 'hinglish';
+    board: string;
+    classLevel: string;
+    subject: string;
+    activeView: string;
+    lastError?: string;
+  }): Promise<{
+    reply: string;
+    recommendedView: 'generator' | 'practice' | 'papers' | 'pdf-library' | 'vault' | 'dashboard';
+    recommendedLabel: string;
+    suggestedFollowUps: string[];
+    session: string;
+  }> {
+    return postJson('/api/mentor', payload);
+  },
+
   getProviderEndpoints() {
     return {
       gemini: '/api/generate-questions',
@@ -245,6 +263,7 @@ export const studyApi = {
       weakCoach: '/api/weak-area-drill',
       gradeHandwriting: '/api/grade-handwriting',
       pdfContent: '/api/generate-pdf-content',
+      mentor: '/api/mentor',
       customSyllabus: '/api/syllabus/custom',
       autoConvertSyllabus: '/api/syllabus/auto-convert',
     };

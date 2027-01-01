@@ -20,9 +20,11 @@ import type {
   StudentProfile,
   VaultItem,
 } from '../types/study';
-import { AdSlotBottom, AdSlotTop } from './AdSlotBanner';
+import { smoothScrollToElement } from '../utils/academicEngine';
+import { AdSlotHeader, AdSlotPdf } from './AdSlotBanner';
 import { PrintablePdfDocument } from './PrintablePdfDocument';
 import { RecommendedBooksCard } from './RecommendedBooksCard';
+import { RewardedUnlockCard } from './RewardedUnlockCard';
 import { SyllabusBadge } from './SyllabusBadge';
 import { WhatsAppShareButton } from './WhatsAppShareButton';
 
@@ -171,11 +173,8 @@ export function PdfLibraryView({ profile, onSaveToVault, onShowToast }: PdfLibra
       }
 
       setDoc(result);
-      onShowToast(
-        result.pdfType === 'notes'
-          ? 'Master Revision Notes PDF ready!'
-          : `${result.questions.length}-Question PDF ready to download!`
-      );
+      smoothScrollToElement('pdf-preview-start', 120);
+      onShowToast('Questions Ready! Scroll down to solve & earn XP');
     } catch (err) {
       setError(
         err instanceof Error
@@ -254,7 +253,20 @@ export function PdfLibraryView({ profile, onSaveToVault, onShowToast }: PdfLibra
       </div>
 
       {/* Top Ad Slot */}
-      <AdSlotTop />
+      <AdSlotHeader />
+
+      {/* Bonus Topper Notes Unlock */}
+      <RewardedUnlockCard
+        rewardId="topper_notes_pdf"
+        title="Topper Handwritten Notes PDF (Bonus Pack)"
+        description="Unlock a crisp topper-style summary sheet + formula/keyword map for your selected chapter — free forever."
+        unlockedLabel="Generate Topper Notes"
+        onUnlockedAction={() => {
+          setPdfType('notes');
+          void handleGenerate();
+        }}
+        onShowToast={onShowToast}
+      />
 
       {/* Generator Controls */}
       <div className="no-print rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 space-y-5">
@@ -405,7 +417,7 @@ export function PdfLibraryView({ profile, onSaveToVault, onShowToast }: PdfLibra
 
       {/* Live On-Screen Preview */}
       {doc && (
-        <div className="no-print space-y-6">
+        <div id="pdf-preview-start" className="scroll-mt-20 no-print space-y-6">
           <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-8 space-y-6">
             <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4 pb-5 border-b border-slate-200 dark:border-slate-800">
               <div>
@@ -466,8 +478,8 @@ export function PdfLibraryView({ profile, onSaveToVault, onShowToast }: PdfLibra
         </div>
       )}
 
-      {/* Bottom Ad Slot */}
-      <AdSlotBottom />
+      {/* PDF Ad Slot */}
+      <AdSlotPdf />
     </div>
   );
 }

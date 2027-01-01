@@ -17,12 +17,16 @@ import {
   type MissedQuestionInput,
 } from '../hooks/useStudentProgress';
 
+import { hashQuestionStem } from '../utils/academicEngine';
+
 export const SEEN_QUESTIONS_KEY = 'seenQuestions';
-export const MAX_SEEN_PER_CHAPTER = 25;
+export const ALL_SEEN_QUESTIONS_KEY = 'allSeenQuestions';
+export const MAX_SEEN_PER_CHAPTER = 100;
 export const XP_CORRECT_ANSWER = 10;
 export const XP_ATTEMPT_ANSWER = 2;
 
 export type SeenQuestionsMap = Record<string, string[]>;
+export type SeenHashMap = Record<string, string[]>;
 
 export function makeSeenChapterKey(
   board: string,
@@ -87,6 +91,26 @@ function loadProgressFromStorage(): StudentProgress {
     return sanitizeProgress(JSON.parse(raw));
   } catch {
     return INITIAL_STUDENT_PROGRESS;
+  }
+}
+
+function loadSeenHashesFromStorage(): SeenHashMap {
+  try {
+    const raw = localStorage.getItem(ALL_SEEN_QUESTIONS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object') return {};
+    const clean: SeenHashMap = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      if (Array.isArray(v)) {
+        clean[k] = v
+          .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+          .slice(-MAX_SEEN_PER_CHAPTER);
+      }
+    }
+    return clean;
+  } catch {
+    return {};
   }
 }
 
@@ -173,6 +197,7 @@ export interface ProgressContextValue {
   progress: StudentProgress;
   accuracy: number;
   seenQuestions: SeenQuestionsMap;
+  allSeenHashes: SeenHashMap;
   recordQuestionAttempt: (opts: { isCorrect: boolean; missed?: MissedQuestionInput }) => void;
   recordFocusSessionComplete: () => void;
   recordRapidFireScore: (score: number) => void;
@@ -180,6 +205,8 @@ export interface ProgressContextValue {
   removeWeakSpot: (id: string) => void;
   unlockBadge: (badgeId: string) => void;
   getSeenQuestions: (chapterKey: string) => string[];
+  getSeenHashes: (chapterKey: string) => string[];
+  isQuestionSeen: (chapterKey: string, questionText: string) => boolean;
   recordSeenQuestions: (chapterKey: string, questions: string[]) => void;
   clearSeenQuestions: (chapterKey?: string) => void;
 }
@@ -191,6 +218,9 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
   const [seenQuestions, setSeenQuestions] = useState<SeenQuestionsMap>(() =>
     loadSeenQuestionsFromStorage()
   );
+  const [allSeenHashes, setAllSeenHashes] = useState<SeenHashMap>(() =>
+    loadSeenHashesFromStorage()
+  );
 
   // Persist progress immediately on every update for guest and signed-in students alike
   useEffect(() => {
@@ -201,7 +231,7 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
     }
   }, [progress]);
 
-  // Persist seenQuestions (last 25 per chapter) to prevent repetition permanently
+  // Persist seenQuestions stems (up to 100 per chapter) to prevent repetition permanently
   useEffect(() => {
     try {
       localStorage.setItem(SEEN_QUESTIONS_KEY, JSON.stringify(seenQuestions));
@@ -209,6 +239,15 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
       // Gracefully ignore storage quota issues
     }
   }, [seenQuestions]);
+
+  // Persist compact hashed stem history (allSeenQuestions, up to 100 per chapter)
+  useEffect(() => {
+    try {
+      localStorage.setItem(ALL_SEEN_QUESTIONS_KEY, JSON.stringify(allSeenHashes));
+    } catch {
+      // Gracefully ignore storage quota issues
+    }
+  }, [allSeenHashes]);
 
   // Sync across multiple browser tabs in real time
   useEffect(() => {
@@ -221,6 +260,8 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
         }
       } else if (e.key === SEEN_QUESTIONS_KEY && e.newValue) {
         setSeenQuestions(loadSeenQuestionsFromStorage());
+      } else if (e.key === ALL_SEEN_QUESTIONS_KEY && e.newValue) {
+        setAllSeenHashes(loadSeenHashesFromStorage());
       }
     };
     window.addEventListener('storage', onStorage);
@@ -340,6 +381,19 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
     [seenQuestions]
   );
 
+  const getSeenHashes = useCallback(
+    (chapterKey: string) => allSeenHashes[chapterKey] || [],
+    [allSeenHashes]
+  );
+
+  const isQuestionSeen = useCallback(
+    (chapterKey: string, questionText: string) => {
+      const hashes = allSeenHashes[chapterKey] || [];
+      return hashes.includes(hashQuestionStem(questionText));
+    },
+    [allSeenHashes]
+  );
+
   const recordSeenQuestions = useCallback((chapterKey: string, questions: string[]) => {
     if (!chapterKey || questions.length === 0) return;
     const cleaned = questions
@@ -363,14 +417,37 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
         [chapterKey]: next.slice(-MAX_SEEN_PER_CHAPTER),
       };
     });
+
+    setAllSeenHashes((prev) => {
+      const existing = prev[chapterKey] || [];
+      const set = new Set(existing);
+      const next = [...existing];
+      for (const q of cleaned) {
+        const h = hashQuestionStem(q);
+        if (!set.has(h)) {
+          set.add(h);
+          next.push(h);
+        }
+      }
+      return {
+        ...prev,
+        [chapterKey]: next.slice(-MAX_SEEN_PER_CHAPTER),
+      };
+    });
   }, []);
 
   const clearSeenQuestions = useCallback((chapterKey?: string) => {
     if (!chapterKey) {
       setSeenQuestions({});
+      setAllSeenHashes({});
       return;
     }
     setSeenQuestions((prev) => {
+      const next = { ...prev };
+      delete next[chapterKey];
+      return next;
+    });
+    setAllSeenHashes((prev) => {
       const next = { ...prev };
       delete next[chapterKey];
       return next;
@@ -382,6 +459,7 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
       progress,
       accuracy,
       seenQuestions,
+      allSeenHashes,
       recordQuestionAttempt,
       recordFocusSessionComplete,
       recordRapidFireScore,
@@ -389,6 +467,8 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
       removeWeakSpot,
       unlockBadge,
       getSeenQuestions,
+      getSeenHashes,
+      isQuestionSeen,
       recordSeenQuestions,
       clearSeenQuestions,
     }),
@@ -396,6 +476,7 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
       progress,
       accuracy,
       seenQuestions,
+      allSeenHashes,
       recordQuestionAttempt,
       recordFocusSessionComplete,
       recordRapidFireScore,
@@ -403,6 +484,8 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
       removeWeakSpot,
       unlockBadge,
       getSeenQuestions,
+      getSeenHashes,
+      isQuestionSeen,
       recordSeenQuestions,
       clearSeenQuestions,
     ]

@@ -1,4 +1,5 @@
 import { ShieldCheck } from 'lucide-react';
+import { getActiveAcademicSession } from '../utils/academicEngine';
 
 interface SyllabusBadgeProps {
   session?: string;
@@ -7,10 +8,11 @@ interface SyllabusBadgeProps {
 }
 
 export function SyllabusBadge({
-  session = '2026-27',
+  session,
   isCustom = false,
   className = '',
 }: SyllabusBadgeProps) {
+  const activeSession = session || getActiveAcademicSession();
   return (
     <span
       className={`inline-flex items-center gap-1.5 text-xs font-semibold tracking-tight ${
@@ -21,7 +23,7 @@ export function SyllabusBadge({
     >
       <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
       <span>
-        {session} Official Syllabus{isCustom ? ' · Updated' : ''}
+        {activeSession} Official Syllabus{isCustom ? ' · Updated' : ''}
       </span>
     </span>
   );

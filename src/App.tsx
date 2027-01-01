@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
+import { AppErrorBoundary } from './components/AppErrorBoundary';
 import { DashboardView } from './components/DashboardView';
+import { FloatingMentorWidget } from './components/FloatingMentorWidget';
 import { GeneratorView } from './components/GeneratorView';
 import { LandingPage } from './components/LandingPage';
 import { AuthModal } from './components/Modals';
@@ -181,23 +183,37 @@ function AppShell() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 px-4 py-2.5 text-sm font-medium shadow-lg no-print whitespace-nowrap"
+          className={`fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 rounded-xl px-4 py-2.5 text-sm font-semibold shadow-lg no-print whitespace-nowrap ${
+            /questions ready|unlocked|correct!/i.test(store.toast)
+              ? 'bg-emerald-600 text-white'
+              : 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
+          }`}
         >
           {store.toast}
         </div>
       )}
 
       <OfflineBanner />
+
+      <FloatingMentorWidget
+        board={store.profile.board}
+        classLevel={store.profile.classLevel}
+        activeView={view}
+        onNavigate={navigate}
+        onShowToast={store.showToast}
+      />
     </div>
   );
 }
 
 export default function App() {
   return (
-    <ProgressProvider>
-      <MasterSyllabusProvider>
-        <AppShell />
-      </MasterSyllabusProvider>
-    </ProgressProvider>
+    <AppErrorBoundary>
+      <ProgressProvider>
+        <MasterSyllabusProvider>
+          <AppShell />
+        </MasterSyllabusProvider>
+      </ProgressProvider>
+    </AppErrorBoundary>
   );
 }

@@ -14,6 +14,10 @@ import {
   type CustomSyllabusOverride,
   type CustomSyllabusStore,
 } from './src/data/masterSyllabus.ts';
+import {
+  getActiveAcademicSession,
+  getDailyRotationContext,
+} from './src/utils/academicEngine.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -303,7 +307,11 @@ function resolveActiveSyllabusContext(
   const merged = mergeMasterWithCustom(customStore);
   const normBoard = normalizeBoardName(board);
   const entry = getMasterSubjectEntry(merged, normBoard, classLevel, subject);
-  const session = entry?.session || customStore.activeSession || DEFAULT_SYLLABUS_SESSION;
+  const autoSession = getActiveAcademicSession();
+  const hasCustomOverride = Boolean(entry?.isCustom);
+  const session = hasCustomOverride
+    ? entry?.session || customStore.activeSession || autoSession
+    : autoSession || entry?.session || DEFAULT_SYLLABUS_SESSION;
   const deletedTopics = entry?.deletedTopics || [];
   const chapters = entry?.chapters || [];
   const bookTitle = entry?.bookTitle || `${normBoard} Official Textbook`;
@@ -368,21 +376,30 @@ function sanitizeSeenQuestions(raw: unknown): string[] {
   return raw
     .map((item) => String(item || '').replace(/\s+/g, ' ').trim().slice(0, 180))
     .filter((item) => item.length >= 6)
-    .slice(-25);
+    .slice(-100);
 }
 
 function buildAntiRepetitionBlock(seenQuestions: string[], randomSeed: string): string {
-  const seedLine = `SESSION VARIETY SEED: ${randomSeed || `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`}.`;
+  const daily = getDailyRotationContext();
+  const dailyLine = [
+    `TODAY'S DAILY ROTATION ENGINE (${daily.dateKey} · Day ${daily.dayOfYear} · Session ${daily.session}):`,
+    `- Daily Seed: ${daily.seed} · Request Seed: ${randomSeed || `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`}.`,
+    `- Today's Rotating Focus Lens (Day ${(daily.lensIndex % 4) + 1}/4): "${daily.lensTitle}".`,
+    `- Lens Directive: ${daily.lensInstruction}`,
+  ].join('\n');
   const rotationLine =
-    'VARIETY ROTATION RULE: Actively rotate question angles across (1) numericals/calculations, (2) Assertion-Reasoning, (3) NCERT textbook activities/lab observations, and (4) real-life conceptual applications. Use fresh numbers, scenarios, and phrasing every time.';
+    'VARIETY ROTATION RULE: Actively rotate question angles across (1) numericals/calculations, (2) Assertion-Reasoning, (3) NCERT textbook activities/lab observations, and (4) real-life conceptual applications. Use fresh numbers, names, scenarios, and phrasing every single time.';
   if (seenQuestions.length === 0) {
-    return `${seedLine}\n${rotationLine}`;
+    return `${dailyLine}\n${rotationLine}`;
   }
-  const formatted = seenQuestions.map((q, idx) => `${idx + 1}. "${q}"`).join('\n');
+  const formatted = seenQuestions
+    .slice(-60)
+    .map((q, idx) => `${idx + 1}. "${q}"`)
+    .join('\n');
   return [
-    seedLine,
+    dailyLine,
     rotationLine,
-    `STRICT ANTI-REPETITION RULE: The student has ALREADY seen the following ${seenQuestions.length} question(s) in this chapter. Do NOT repeat, paraphrase, or ask the same core stem/scenario as ANY of these:`,
+    `STRICT ZERO-REPETITION RULE: The student has ALREADY seen ${seenQuestions.length} question(s) in this chapter. NEVER repeat, rephrase, or recycle the same core stem/scenario/numbers as ANY of these:`,
     formatted,
   ].join('\n');
 }
@@ -702,6 +719,7 @@ async function generateQuestionBatch(opts: {
   const response = await generateWithFallback({
     contents: buildMultimodalContents(prompt, opts.attachment),
     config: {
+      temperature: 0.95,
       maxOutputTokens: opts.maxOutputTokens || 12288,
       systemInstruction: `You are strictly locked to the ${opts.sylCtx.session} ${opts.sylCtx.board} official syllabus. NEVER ask out-of-syllabus, higher-grade, or deleted/rationalized topics. Return strictly valid JSON matching the requested schema. Use clear textbook notation (Unicode symbols like ², ³, →, Δ, π, √, θ where helpful).`,
       responseMimeType: 'application/json',
@@ -920,6 +938,7 @@ Keep every question crisp and every markingScheme entry concise (2–4 short poi
     const response = await generateWithFallback({
       contents: buildMultimodalContents(prompt, attachment),
       config: {
+        temperature: 0.95,
         ...(isTop30 ? { maxOutputTokens: 16384 } : {}),
         systemInstruction:
           `You are strictly locked to the ${sylCtx.session} ${sylCtx.board} official syllabus. NEVER ask out-of-syllabus, higher-grade, or deleted/rationalized topics. Always obey the 50% Competency-Based / 20% Standard MCQ / 30% Subjective blueprint. Return strictly valid JSON matching the requested schema. Use clear textbook notation (Unicode symbols like ², ³, →, Δ, π, √, θ where helpful).`,
@@ -1421,6 +1440,7 @@ app.post('/api/rapid-fire', async (req: Request, res: Response) => {
     const response = await generateWithFallback({
       contents: prompt,
       config: {
+        temperature: 0.95,
         systemInstruction: `Strictly enforce the ${sylCtx.session} ${sylCtx.board} syllabus lock. NEVER ask any question from deletedTopics or outside allowedChapters. Never repeat any question in seenQuestions. Return strictly valid JSON.`,
         responseMimeType: 'application/json',
         responseJsonSchema: {
@@ -1547,6 +1567,7 @@ app.post('/api/adaptive-question', async (req: Request, res: Response) => {
     const response = await generateWithFallback({
       contents: prompt,
       config: {
+        temperature: 0.95,
         systemInstruction: `Stay strictly locked to the ${sylCtx.session} ${sylCtx.board} syllabus, forbid all deletedTopics, never repeat any seenQuestions, and return strictly valid JSON.`,
         responseMimeType: 'application/json',
         responseJsonSchema: {
@@ -1928,6 +1949,91 @@ Include crisp step-by-step board markingScheme points totaling exact marks.`;
         session: sylCtx.session,
         generatedAt: new Date().toISOString(),
       },
+    });
+  } catch (err) {
+    const { status, message } = extractGeminiError(err);
+    res.status(status).json({ error: message });
+  }
+});
+
+// ============================================================================
+// Floating 24/7 AI Study Mentor & App Guide (English or Hinglish)
+// ============================================================================
+app.post('/api/mentor', async (req: Request, res: Response) => {
+  if (!ensureGeminiConfigured(res)) return;
+
+  try {
+    const {
+      message = '',
+      language = 'hinglish',
+      board = 'CBSE',
+      classLevel = 'Class 10',
+      subject = 'Science',
+      activeView = 'dashboard',
+      lastError = '',
+    } = req.body ?? {};
+
+    const cleanMsg = String(message || '').slice(0, 1200).trim();
+    const cleanErr = String(lastError || '').slice(0, 400).trim();
+    const langMode = language === 'english' ? 'simple clear English' : 'friendly Hinglish (Hindi written in English script, mixed with clear English study terms)';
+    const sylCtx = resolveActiveSyllabusContext(String(board), String(classLevel), String(subject));
+
+    if (!cleanMsg && !cleanErr) {
+      res.status(400).json({ error: 'Ask a study question or pick a quick guide option.' });
+      return;
+    }
+
+    const prompt = [
+      `You are the 24/7 AI Study Mentor & App Guide inside "Student Partner" (100% free Indian school exam prep app for Classes 6–12, Session ${sylCtx.session}).`,
+      `Student Profile: ${sylCtx.board} · ${sylCtx.classLevel} · ${sylCtx.subject} · Currently on view: "${activeView}".`,
+      `Reply language: ${langMode}. Keep the answer warm, motivating, crystal-clear, and concise (under 140 words) with short bullet points or bold key formulas when helpful.`,
+      cleanErr ? `The student encountered this app/network error: "${cleanErr}". Briefly explain why it happens and suggest clicking Auto-Fix & Reload.` : '',
+      `Student's question / request:\n"${cleanMsg || 'Which feature should I use next for my upcoming exam?'}"`,
+      'Available app features you can recommend (pick the single best recommendedView):',
+      '- "generator": AI Exam Questions, 1-Page Cheat Sheet, Top 30 Likely, or Full 80-Mark Mock Paper Builder',
+      '- "practice": 60-Second Rapid Fire Quiz, Adaptive Exam Trainer, Flashcards, & Weak-Area Coach',
+      '- "papers": Sample Paper Hub (18 full 80-mark / 39-Q papers with Study Mode & CBT Exam Simulator)',
+      '- "pdf-library": Class 6–12 PDF Library & Generator (Master Notes PDF, 40-Q Worksheet PDF, Top 30 Bank PDF)',
+      '- "vault": Study Vault & saved Weak Spots',
+      'Return strictly valid JSON with reply, recommendedView (one of: "generator", "practice", "papers", "pdf-library", "vault", "dashboard"), recommendedLabel (short 2–4 word button text), and suggestedFollowUps (2–3 short tap-to-ask questions).',
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+
+    const response = await generateWithFallback({
+      contents: prompt,
+      config: {
+        temperature: 0.7,
+        systemInstruction: `Stay strictly aligned to the ${sylCtx.session} ${sylCtx.board} NCERT curriculum. Do not teach deleted topics (${sylCtx.deletedTopics.slice(0, 10).join(', ') || 'none'}). Return strictly valid JSON.`,
+        responseMimeType: 'application/json',
+        responseJsonSchema: {
+          type: 'object',
+          properties: {
+            reply: { type: 'string' },
+            recommendedView: {
+              type: 'string',
+              enum: ['generator', 'practice', 'papers', 'pdf-library', 'vault', 'dashboard'],
+            },
+            recommendedLabel: { type: 'string' },
+            suggestedFollowUps: {
+              type: 'array',
+              items: { type: 'string' },
+            },
+          },
+          required: ['reply', 'recommendedView', 'recommendedLabel', 'suggestedFollowUps'],
+        },
+      },
+    });
+
+    const parsed = JSON.parse(sanitizeJsonText(response.text));
+    res.json({
+      reply: String(parsed.reply || 'Start with a 60s Rapid Fire sprint or open an 80-mark sample paper!'),
+      recommendedView: parsed.recommendedView || 'papers',
+      recommendedLabel: String(parsed.recommendedLabel || 'Open Sample Papers'),
+      suggestedFollowUps: Array.isArray(parsed.suggestedFollowUps)
+        ? parsed.suggestedFollowUps.slice(0, 3).map(String)
+        : [],
+      session: sylCtx.session,
     });
   } catch (err) {
     const { status, message } = extractGeminiError(err);

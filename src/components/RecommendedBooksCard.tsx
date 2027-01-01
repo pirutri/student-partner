@@ -55,7 +55,7 @@ export function RecommendedBooksCard({
           <BookOpen className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
           <div>
             <h3 className="font-display font-bold text-base sm:text-lg text-slate-900 dark:text-white">
-              Recommended Books for 95%+ Marks
+              Best Books for 95%+ in Your Class
             </h3>
             <p className="text-xs text-slate-600 dark:text-slate-400">
               Handpicked {shortBoard} {classLevel} {subject} study guides on Amazon India

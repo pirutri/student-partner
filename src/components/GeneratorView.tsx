@@ -27,7 +27,9 @@ import type {
   StudentProfile,
   VaultItem,
 } from '../types/study';
-import { AdSlotBottom } from './AdSlotBanner';
+import { getDailyRotationContext, smoothScrollToElement } from '../utils/academicEngine';
+import { AdSlotBottom, AdSlotHeader } from './AdSlotBanner';
+import { GuidedStepBar } from './GuidedStepBar';
 import { HandwritingGrader } from './HandwritingGrader';
 import { PrintableBoardPaper } from './PrintableBoardPaper';
 import { RecommendedBooksCard } from './RecommendedBooksCard';
@@ -219,13 +221,8 @@ export function GeneratorView({
         setPaper(res);
         setCheatSheet(null);
         onConsumeGeneration();
-        onShowToast(
-          tab === 'top30'
-            ? 'Top 30 Most Likely 2026–27 questions ready!'
-            : tab === 'mock'
-            ? `${mockMarks}-mark mock paper generated!`
-            : 'Blueprint question set generated!'
-        );
+        smoothScrollToElement('generated-questions-start', 120);
+        onShowToast('Questions Ready! Scroll down to solve & earn XP');
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Generation failed. Please try again.');
@@ -339,6 +336,14 @@ export function GeneratorView({
           ))}
         </div>
       </div>
+
+      <GuidedStepBar
+        currentStep={paper || cheatSheet ? 3 : loading ? 2 : 1}
+        step2Label="Tap Generate"
+        step3Label="Solve & Download PDF"
+      />
+
+      <AdSlotHeader />
 
       {/* Controls Card */}
       <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 space-y-5 no-print">
@@ -580,7 +585,7 @@ export function GeneratorView({
             classLevel={paper.meta?.classLevel || classLevel}
             subject={paper.meta?.subject || subject}
             title={paper.title}
-            year="2026-27"
+            year={activeSession}
             totalMarks={paper.totalMarks}
             durationMinutes={paper.durationMinutes}
             generalInstructions={paper.generalInstructions}
@@ -596,12 +601,15 @@ export function GeneratorView({
               markingScheme: q.markingScheme || [],
             }))}
           />
-          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-8 no-print space-y-6">
+          <div
+            id="generated-questions-start"
+            className="scroll-mt-20 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-8 no-print space-y-6"
+          >
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-5 border-b border-slate-200 dark:border-slate-800">
             <div>
               <p className="text-xs font-medium text-indigo-600 dark:text-indigo-400">
                 {paper.meta?.board || board} · {paper.meta?.classLevel || classLevel} ·{' '}
-                {paper.meta?.subject || subject}
+                {paper.meta?.subject || subject} · Daily Focus: {getDailyRotationContext().lensTitle}
               </p>
               <h2 className="mt-1 font-display font-bold text-2xl text-slate-900 dark:text-white">
                 {paper.title}

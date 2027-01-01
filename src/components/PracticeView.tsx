@@ -36,7 +36,13 @@ import type {
   StudentProfile,
   WeakDrill,
 } from '../types/study';
-import { AdSlotBottom } from './AdSlotBanner';
+import {
+  getDailyRotationContext,
+  seededShuffle,
+  smoothScrollToElement,
+} from '../utils/academicEngine';
+import { AdSlotBottom, AdSlotHeader } from './AdSlotBanner';
+import { GuidedStepBar } from './GuidedStepBar';
 import { RecommendedBooksCard } from './RecommendedBooksCard';
 import { SyllabusBadge } from './SyllabusBadge';
 import { WhatsAppShareButton } from './WhatsAppShareButton';
@@ -219,7 +225,8 @@ export function PracticeView({
         : allowedPool.length > 0
         ? allowedPool
         : RAPID_FIRE_BANK;
-    return [...sourcePool].sort(() => Math.random() - 0.5).map((q) => ({
+    const dailySeed = getDailyRotationContext().seed;
+    return seededShuffle(sourcePool, `${dailySeed}-${chapterKey}`).map((q) => ({
       ...q,
       chapter: selChapter || q.topic,
     }));
@@ -277,6 +284,8 @@ export function PracticeView({
       setRfTime(60);
       setRfLoading(false);
       setRfActive(true);
+      smoothScrollToElement('practice-question-start', 120);
+      onShowToast('Questions Ready! Scroll down to solve & earn XP');
     }
   };
 
@@ -304,6 +313,8 @@ export function PracticeView({
       setAdpDifficulty(targetDifficulty);
       setAdpFocusConcept(focusConcept || '');
       setAdpQuestion(res);
+      smoothScrollToElement('adaptive-question-start', 120);
+      onShowToast('Questions Ready! Scroll down to solve & earn XP');
     } catch (err) {
       setAdpError(
         err instanceof Error
@@ -406,7 +417,8 @@ export function PracticeView({
         );
       }
       setTopicDrill(res);
-      onShowToast('10 fresh competency questions ready!');
+      smoothScrollToElement('topic-drill-start', 120);
+      onShowToast('Questions Ready! Scroll down to solve & earn XP');
     } catch (err) {
       setTopicDrillError(err instanceof Error ? err.message : 'Unable to generate topic drill.');
     } finally {
@@ -612,6 +624,14 @@ export function PracticeView({
         </div>
       </div>
 
+      <GuidedStepBar
+        currentStep={rfActive || Boolean(adpQuestion) || Boolean(topicDrill) ? 3 : rfLoading || adpLoading || topicDrillLoading ? 2 : 1}
+        step2Label="Tap Start"
+        step3Label="Solve & Earn XP"
+      />
+
+      {!rfActive && <AdSlotHeader />}
+
       {/* Dynamic Board / Class / Subject / Chapter Selector Bar */}
       <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-3">
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -802,7 +822,7 @@ export function PracticeView({
             )}
 
             {adpQuestion && !adpLoading && (
-              <div className="space-y-5 pt-2">
+              <div id="adaptive-question-start" className="scroll-mt-20 space-y-5 pt-2">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="font-semibold text-indigo-600 dark:text-indigo-400">
                     {adpQuestion.topic} · {adpQuestion.questionFormat}
@@ -975,7 +995,7 @@ export function PracticeView({
           )}
 
           {topicDrill && (
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 divide-y divide-slate-200 dark:divide-slate-800">
+            <div id="topic-drill-start" className="scroll-mt-20 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 divide-y divide-slate-200 dark:divide-slate-800">
               {topicDrill.questions.map((q, idx) => {
                 const picked = topicDrillAnswers[q.id];
                 const isOpen = Boolean(topicDrillRevealed[q.id]);
@@ -1119,7 +1139,7 @@ export function PracticeView({
           )}
 
           {rfActive && activeRfQ && (
-            <div>
+            <div id="practice-question-start" className="scroll-mt-20">
               <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-slate-200 dark:border-slate-800">
                 <div className="inline-flex items-center gap-2 font-mono tabular-nums font-bold text-2xl text-slate-900 dark:text-white">
                   <Timer className={`w-5 h-5 ${rfTime <= 10 ? 'text-rose-500' : 'text-indigo-600 dark:text-indigo-400'}`} />
@@ -1199,9 +1219,11 @@ export function PracticeView({
                     <span>Play Again</span>
                   </button>
                   <WhatsAppShareButton
-                    title={`Rapid Fire 60s Score: ${rfScore} pts`}
-                    subtitle={`${selBoard} ${selClass} ${selSubject} · ${rfCorrect}/${rfAnswered} right! Can you beat me?`}
-                    label="Share Score on WhatsApp"
+                    title={`60-Second Rapid Fire (${selBoard} ${selClass} ${selSubject})`}
+                    scoreText={`${rfScore} pts (${rfCorrect}/${rfAnswered} right · ${
+                      rfAnswered > 0 ? Math.round((rfCorrect / rfAnswered) * 100) : 0
+                    }% accuracy)`}
+                    label="Challenge Classmates on WhatsApp"
                   />
                 </div>
               </div>

@@ -14,6 +14,7 @@ import {
   type MasterSubjectSyllabus,
   type SyllabusBoard,
 } from '../data/masterSyllabus';
+import { getActiveAcademicSession } from '../utils/academicEngine';
 import { studyApi } from '../services/api';
 
 interface MasterSyllabusContextValue {
@@ -64,7 +65,11 @@ export function MasterSyllabusProvider({ children }: { children: ReactNode }) {
 
   const syllabus = useMemo(() => mergeMasterWithCustom(customStore), [customStore]);
 
-  const activeSession = customStore?.activeSession || DEFAULT_SYLLABUS_SESSION;
+  const dynamicSession = getActiveAcademicSession();
+  const activeSession =
+    customStore && Object.keys(customStore.overrides || {}).length > 0 && customStore.activeSession
+      ? customStore.activeSession
+      : dynamicSession || DEFAULT_SYLLABUS_SESSION;
 
   const value = useMemo<MasterSyllabusContextValue>(
     () => ({

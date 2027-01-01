@@ -21,11 +21,17 @@ import {
 } from '../data/officialPapers';
 import { useMasterSyllabus } from '../hooks/useMasterSyllabus';
 import type { MissedQuestion, QuestionType, StudentProfile, VaultItem } from '../types/study';
-import { AdSlotBottom, AdSlotTop } from './AdSlotBanner';
+import {
+  getDailyRotationContext,
+  seededShuffle,
+  smoothScrollToElement,
+} from '../utils/academicEngine';
+import { AdSlotBottom, AdSlotHeader } from './AdSlotBanner';
 import { CBTExamSimulator } from './CBTExamSimulator';
 import { HandwritingGrader } from './HandwritingGrader';
 import { PrintableBoardPaper } from './PrintableBoardPaper';
 import { RecommendedBooksCard } from './RecommendedBooksCard';
+import { RewardedUnlockCard } from './RewardedUnlockCard';
 import { SyllabusBadge } from './SyllabusBadge';
 import { Top30QuestionsPanel } from './Top30QuestionsPanel';
 import { WhatsAppShareButton } from './WhatsAppShareButton';
@@ -114,14 +120,17 @@ export function SamplePapersView({
   const classes = useMemo(() => ['All', ...OFFICIAL_CLASSES], []);
   const subjects = useMemo(() => ['All', ...OFFICIAL_SUBJECTS], []);
 
+  const dailyCtx = useMemo(() => getDailyRotationContext(), []);
+
   const filtered = useMemo(() => {
-    return OFFICIAL_PAPERS.filter((p) => {
+    const matches = OFFICIAL_PAPERS.filter((p) => {
       if (boardFilter !== 'All' && p.board !== boardFilter) return false;
       if (classFilter !== 'All' && p.classLevel !== classFilter) return false;
       if (subjectFilter !== 'All' && p.subject !== subjectFilter) return false;
       return true;
     });
-  }, [boardFilter, classFilter, subjectFilter]);
+    return seededShuffle(matches, `papers-${dailyCtx.seed}`);
+  }, [boardFilter, classFilter, subjectFilter, dailyCtx.seed]);
 
   const handleOpenPaper = (paper: OfficialPaper) => {
     setPendingPaper(paper);
@@ -129,12 +138,25 @@ export function SamplePapersView({
 
   const launchPaper = (paper: OfficialPaper, mode: 'study' | 'exam') => {
     setPendingPaper(null);
-    setActivePaper(paper);
+    // Shuffle MCQ options / question presentation order daily inside Study Mode
+    const rotatedQuestions =
+      mode === 'study'
+        ? seededShuffle(
+            paper.questions.map((q) =>
+              q.options.length > 0
+                ? { ...q, options: seededShuffle(q.options, `${dailyCtx.seed}-${paper.id}-${q.qNo}`) }
+                : q
+            ),
+            `${dailyCtx.seed}-${paper.id}`
+          ).map((q, idx) => ({ ...q, qNo: idx + 1 }))
+        : paper.questions;
+    setActivePaper({ ...paper, questions: rotatedQuestions });
     setPaperMode(mode);
     setShowAnswers({});
     setPickedOptions({});
     setShowAllAnswers(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    onShowToast('Questions Ready! Scroll down to solve & earn XP');
+    smoothScrollToElement('paper-questions-start', 120);
   };
 
   if (activePaper && paperMode === 'exam') {
@@ -266,7 +288,7 @@ export function SamplePapersView({
             {activePaper.blueprintSummary}
           </p>
 
-          <div className="mt-6 divide-y divide-slate-200 dark:divide-slate-800">
+          <div id="paper-questions-start" className="scroll-mt-20 mt-6 divide-y divide-slate-200 dark:divide-slate-800">
             {activePaper.questions.map((q) => {
               const chosen = pickedOptions[q.qNo];
               const revealed = showAllAnswers || Boolean(showAnswers[q.qNo]) || chosen !== undefined;
@@ -485,7 +507,21 @@ export function SamplePapersView({
         </div>
       </div>
 
-      <AdSlotTop />
+      <AdSlotHeader />
+
+      {viewMode === 'papers' && (
+        <RewardedUnlockCard
+          rewardId="extra_mock_2"
+          title="Extra Full-Length Board Mock Paper #2"
+          description={`Unlock an extra shuffled 80-mark / 39-Q ${activeSession} paper rotated with today's lens (${dailyCtx.lensTitle}).`}
+          unlockedLabel="Launch Bonus Mock #2"
+          onUnlockedAction={() => {
+            const pick = filtered[1] || filtered[0] || OFFICIAL_PAPERS[0];
+            if (pick) launchPaper(pick, 'study');
+          }}
+          onShowToast={onShowToast}
+        />
+      )}
 
       {viewMode === 'top30' ? (
         <Top30QuestionsPanel
