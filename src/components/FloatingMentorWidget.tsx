@@ -16,6 +16,8 @@ import { useSaarthi } from '../context/SaarthiContext';
 import type { AppView, MissedQuestion } from '../types/study';
 import { getActiveAcademicSession } from '../utils/academicEngine';
 
+const SEEN_AI_WELCOME_KEY = 'seenAiWelcome';
+
 interface FloatingMentorWidgetProps {
   board: string;
   classLevel: string;
@@ -48,7 +50,7 @@ const SMART_CHIPS: Array<{
   },
   {
     id: 'plan',
-    label: 'Make my 7-day exam plan',
+    label: 'Make my 2027 exam plan',
     action: 'prompt',
     icon: 'calendar',
   },
@@ -80,15 +82,37 @@ export function FloatingMentorWidget({
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [detectedError, setDetectedError] = useState<string>('');
+  const [showWelcomeBubble, setShowWelcomeBubble] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(SEEN_AI_WELCOME_KEY) !== '1';
+    } catch {
+      return true;
+    }
+  });
   const [messages, setMessages] = useState<MentorMessage[]>([
     {
       id: 'welcome',
       role: 'mentor',
-      text: `Namaste! I'm Saarthi AI — your 24/7 Study Mentor (${session} syllabus · ${board} ${classLevel}).\n\nTap any quick action below, ask an NCERT doubt in Simple English or Hinglish, or click "Ask Saarthi AI" inside any question card for a step-by-step board answer.`,
+      text: `Namaste! I'm your Free 24/7 AI Study Mentor (${session} syllabus · ${board} ${classLevel}).\n\nTap any quick action below, ask an NCERT doubt in Simple English or Hinglish, or tap "Ask AI Mentor" inside any question card for a step-by-step board answer.`,
     },
   ]);
   const endRef = useRef<HTMLDivElement | null>(null);
   const lastHandledPromptIdRef = useRef<number | null>(null);
+
+  const dismissWelcomeBubble = useCallback(() => {
+    setShowWelcomeBubble(false);
+    try {
+      localStorage.setItem(SEEN_AI_WELCOME_KEY, '1');
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isOpen && showWelcomeBubble) {
+      dismissWelcomeBubble();
+    }
+  }, [isOpen, showWelcomeBubble, dismissWelcomeBubble]);
 
   const weakSpotSummary = useMemo(() => {
     return weakSpots
@@ -191,7 +215,6 @@ export function FloatingMentorWidget({
     [activeView, board, classLevel, detectedError, input, language, loading, weakSpotSummary]
   );
 
-  // Auto-dispatch prompts triggered by "Ask Saarthi AI" buttons inside question cards
   useEffect(() => {
     if (!pendingPrompt || !pendingPrompt.autoSend) return;
     if (lastHandledPromptIdRef.current === pendingPrompt.id) return;
@@ -218,7 +241,6 @@ export function FloatingMentorWidget({
     } catch {
       // ignore cache API errors
     }
-    // Preserve localStorage (XP, streak, badges, vault, seen history) and reload cleanly
     window.location.reload();
   };
 
@@ -227,40 +249,37 @@ export function FloatingMentorWidget({
       {isOpen && (
         <div
           role="dialog"
-          aria-label="Saarthi AI Study Mentor"
+          aria-label="AI Study Mentor — Free 24/7 Doubt Solver"
           className="w-[calc(100vw-2rem)] sm:w-[390px] max-h-[72vh] rounded-3xl border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl shadow-slate-900/20 flex flex-col overflow-hidden"
         >
-          {/* Sleek EdTech Header */}
+          {/* Header */}
           <div className="px-4 py-3.5 bg-gradient-to-r from-indigo-700 via-indigo-600 to-violet-600 text-white space-y-2.5">
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
                 <div className="relative w-9 h-9 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center shrink-0">
                   <Sparkles className="w-5 h-5 text-white" />
-                  <span
-                    className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-400 border-2 border-indigo-700"
-                    aria-hidden="true"
-                  />
                 </div>
                 <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <p className="font-display font-bold text-sm tracking-tight truncate">
-                      Saarthi AI
+                      AI Study Mentor
                     </p>
-                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-500/25 border border-emerald-300/40 text-[10px] font-bold text-emerald-100">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-300 animate-pulse" />
-                      Online
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-500/25 border border-emerald-300/40 text-[10px] font-bold text-emerald-100 whitespace-nowrap">
+                      Free 24/7 Doubt Solver
                     </span>
                   </div>
                   <p className="text-[11px] text-indigo-100 truncate">
                     {board} · {classLevel} · Session {session}
-                    {weakSpotSummary.length > 0 ? ` · ${weakSpotSummary.length} weak spot${weakSpotSummary.length === 1 ? '' : 's'}` : ''}
+                    {weakSpotSummary.length > 0
+                      ? ` · ${weakSpotSummary.length} weak spot${weakSpotSummary.length === 1 ? '' : 's'}`
+                      : ''}
                   </p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setIsOpen(false)}
-                aria-label="Close Saarthi AI"
+                aria-label="Close AI Study Mentor"
                 className="p-1.5 rounded-xl hover:bg-white/20 transition-colors cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
@@ -271,7 +290,7 @@ export function FloatingMentorWidget({
             <div
               className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-black/20"
               role="group"
-              aria-label="Saarthi AI Language"
+              aria-label="AI Study Mentor Language"
             >
               <button
                 type="button"
@@ -404,7 +423,7 @@ export function FloatingMentorWidget({
             {loading && (
               <div className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs text-slate-600 dark:text-slate-300">
                 <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-600" />
-                <span>Saarthi AI is preparing your step-by-step answer...</span>
+                <span>AI Study Mentor is preparing your step-by-step answer...</span>
               </div>
             )}
             <div ref={endRef} />
@@ -433,41 +452,69 @@ export function FloatingMentorWidget({
               <button
                 type="submit"
                 disabled={loading || !input.trim()}
-                aria-label="Send message to Saarthi AI"
+                aria-label="Send message to AI Study Mentor"
                 className="p-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white cursor-pointer"
               >
                 <Send className="w-4 h-4" />
               </button>
             </form>
             <p className="text-[10px] text-center text-slate-500 dark:text-slate-400">
-              100% Free · Session {session} NCERT Aware · XP & streak preserved on refresh
+              Free 24/7 Doubt Solver · Session {session} NCERT Aware · XP &amp; streak preserved
             </p>
           </div>
         </div>
       )}
 
-      {/* Sleek Mobile & Desktop Floating Pill Button (always visible above mobile bottom nav) */}
+      {/* First-Visit Speech Bubble right above floating button */}
+      {!isOpen && showWelcomeBubble && (
+        <div
+          role="status"
+          className="relative max-w-[270px] sm:max-w-[290px] rounded-2xl border border-indigo-200 dark:border-indigo-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 shadow-xl shadow-indigo-900/15 px-4 py-3 pr-8 text-xs sm:text-[13px] leading-snug"
+        >
+          <button
+            type="button"
+            onClick={dismissWelcomeBubble}
+            aria-label="Dismiss welcome tip"
+            className="absolute top-2 right-2 w-6 h-6 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer text-base leading-none"
+          >
+            ×
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              dismissWelcomeBubble();
+              setIsOpen(true);
+            }}
+            className="text-left cursor-pointer"
+          >
+            <span className="font-medium">
+              👋 Stuck on a question or confused where to start? Tap me for instant help!
+            </span>
+          </button>
+          <span
+            aria-hidden="true"
+            className="absolute -bottom-2 right-8 w-4 h-4 rotate-45 bg-white dark:bg-slate-900 border-r border-b border-indigo-200 dark:border-indigo-700"
+          />
+        </div>
+      )}
+
+      {/* Bright Gradient Floating Pill Button */}
       <button
         type="button"
-        onClick={() => setIsOpen(!isOpen)}
-        className="inline-flex items-center gap-2.5 pl-3.5 pr-4 py-2.5 sm:py-3 rounded-full bg-gradient-to-r from-indigo-700 via-indigo-600 to-violet-600 hover:from-indigo-800 hover:to-violet-700 text-white font-semibold text-xs sm:text-sm shadow-xl shadow-indigo-900/35 ring-2 ring-white/80 dark:ring-slate-900 transition-transform active:scale-95 cursor-pointer"
-        aria-label={isOpen ? 'Close Saarthi AI Study Mentor' : 'Open Saarthi AI Study Mentor'}
+        onClick={() => {
+          dismissWelcomeBubble();
+          setIsOpen(!isOpen);
+        }}
+        className="inline-flex items-center gap-2 px-5 py-3 rounded-full bg-gradient-to-r from-indigo-600 via-violet-600 to-fuchsia-600 hover:from-indigo-700 hover:via-violet-700 hover:to-fuchsia-700 text-white font-display font-bold text-xs sm:text-sm shadow-xl shadow-violet-900/35 ring-2 ring-white/90 dark:ring-slate-900 transition-transform duration-150 hover:-translate-y-0.5 active:scale-95 cursor-pointer whitespace-nowrap"
+        aria-label={isOpen ? 'Close AI Study Mentor' : 'Ask AI Mentor — Free 24/7 Doubt Solver'}
       >
-        <span className="relative flex items-center justify-center w-6 h-6 rounded-full bg-white/15">
-          <Sparkles className="w-3.5 h-3.5 text-white" />
-        </span>
-        <span className="font-display font-bold tracking-tight whitespace-nowrap">
-          Saarthi AI
-        </span>
-        <span className="inline-flex items-center gap-1 pl-2 border-l border-white/25 text-[10px] font-bold text-emerald-200 whitespace-nowrap">
-          <span
-            className={`w-2 h-2 rounded-full ${
-              detectedError ? 'bg-amber-400' : 'bg-emerald-400'
-            } animate-pulse`}
-            aria-hidden="true"
-          />
-          <span>{detectedError ? 'Fix' : 'Online'}</span>
-        </span>
+        <span aria-hidden="true">✨</span>
+        <span>Ask AI Mentor</span>
+        {detectedError && (
+          <span className="ml-0.5 text-[10px] font-bold bg-amber-400 text-slate-950 px-1.5 py-0.5 rounded-full">
+            Fix
+          </span>
+        )}
       </button>
     </div>
   );

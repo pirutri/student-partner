@@ -1957,7 +1957,7 @@ Include crisp step-by-step board markingScheme points totaling exact marks.`;
 });
 
 // ============================================================================
-// Saarthi AI — 24/7 Study Mentor & App Guide (English or Hinglish)
+// AI Study Mentor — Free 24/7 Doubt Solver & App Guide (English or Hinglish)
 // ============================================================================
 app.post('/api/mentor', async (req: Request, res: Response) => {
   if (!ensureGeminiConfigured(res)) return;
@@ -1997,7 +1997,7 @@ app.post('/api/mentor', async (req: Request, res: Response) => {
     }
 
     const prompt = [
-      `You are "Saarthi AI", the trusted 24/7 Study Mentor & Board Exam Guide inside "Student Partner" (100% free Indian school exam prep app for Classes 6–12, Active Academic Session ${sylCtx.session}, Today: ${todayStr}).`,
+      `You are "AI Study Mentor", the Free 24/7 Doubt Solver & Board Exam Guide inside "Student Partner" (100% free Indian school exam prep app for Classes 6–12, Active Academic Session ${sylCtx.session}, Today: ${todayStr}).`,
       `Student Profile: ${sylCtx.board} · ${sylCtx.classLevel} · ${sylCtx.subject} · Currently on view: "${activeView}".`,
       cleanWeakSpots.length > 0
         ? `Student's Recorded Weak Spots (prioritize revising these when relevant): ${cleanWeakSpots.join(' | ')}`
@@ -2007,12 +2007,13 @@ app.post('/api/mentor', async (req: Request, res: Response) => {
         ? `SPECIFIC QUESTION CONTEXT (give a clear step-by-step NCERT explanation, highlight exact board keywords, and point out common student mistakes to avoid):\n${cleanQuestionCtx}`
         : '',
       cleanErr
-        ? `The student encountered this app/network error: "${cleanErr}". Briefly explain why it happens and suggest tapping "Fix / Refresh app data" inside Saarthi AI.`
+        ? `The student encountered this app/network error: "${cleanErr}". Briefly explain why it happens and suggest tapping "Fix / Refresh app data" inside AI Study Mentor.`
         : '',
       `Student's request:\n"${cleanMsg || 'Guide me on what to study next for my exam.'}"`,
       'Task-specific guidance:',
-      '- If asked "how to use this app", give a numbered 4-step walkthrough covering Home Countdown -> Practice (Rapid 60s / Adaptive) -> 80-Mark Sample Papers -> Free PDF Library.',
-      '- If asked for a "7-day exam plan", give a realistic Day 1 to Day 7 board-prep schedule personalized to their Class, Board, Session ' + sylCtx.session + ', and Weak Spots.',
+      '- If asked "how to use this app" or "Guide Me Step-by-Step", give a numbered 4-step walkthrough covering Home Readiness Quiz -> Practice (Rapid 60s / Adaptive) -> 80-Mark Sample Papers -> Free PDF Library.',
+      '- If asked for a "7-day exam plan" or "2027 Exam Plan", give a realistic Day 1 to Day 7 board-prep schedule personalized to their Class, Board, Session ' + sylCtx.session + ', and Weak Spots.',
+      '- If asked to "Explain Any Chapter Simply", pick their current subject/chapter or ask which chapter they want and give a crisp 3-point NCERT summary + memory trick right away.',
       '- If asked for "today\'s top 5-mark board question", pick a fresh, high-weightage competency/board question strictly from the active ' + sylCtx.session + ' allowed syllabus (' + sylCtx.chapters.slice(0, 10).join(', ') + ') using today\'s date (' + todayStr + '), followed by crisp step-by-step marking-scheme bullets.',
       'Available app features (pick the single best recommendedView):',
       '- "generator": AI Exam Questions, 1-Page Cheat Sheet, Top 30 Likely, or Full 80-Mark Mock Paper Builder',
@@ -2030,7 +2031,7 @@ app.post('/api/mentor', async (req: Request, res: Response) => {
       contents: prompt,
       config: {
         temperature: 0.75,
-        systemInstruction: `You are Saarthi AI, strictly aligned to the ${sylCtx.session} ${sylCtx.board} NCERT curriculum. NEVER teach deleted topics (${sylCtx.deletedTopics.slice(0, 12).join(', ') || 'none'}). Return strictly valid JSON.`,
+        systemInstruction: `You are AI Study Mentor, strictly aligned to the ${sylCtx.session} ${sylCtx.board} NCERT curriculum. NEVER teach deleted topics (${sylCtx.deletedTopics.slice(0, 12).join(', ') || 'none'}). Return strictly valid JSON.`,
         responseMimeType: 'application/json',
         responseJsonSchema: {
           type: 'object',

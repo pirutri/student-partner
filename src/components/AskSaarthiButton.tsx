@@ -25,7 +25,7 @@ export const AskSaarthiButton: React.FC<AskSaarthiButtonProps> = ({
   promptOverride,
   compact = false,
   className = '',
-  label = 'Ask Saarthi AI',
+  label = 'Ask AI Mentor',
 }) => {
   const { askSaarthi } = useSaarthi();
 

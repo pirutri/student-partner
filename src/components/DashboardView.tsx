@@ -1,14 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  ArrowRight,
   Award,
   BookOpenCheck,
   CalendarClock,
   CheckCircle2,
   Eye,
   EyeOff,
-  FileDown,
-  FileText,
   Flame,
   Pause,
   Play,
@@ -16,7 +13,6 @@ import {
   Sparkles,
   Target,
   Timer,
-  Zap,
 } from 'lucide-react';
 import { ACHIEVEMENT_BADGES } from '../data/curriculum';
 import { OFFICIAL_PAPERS } from '../data/officialPapers';
@@ -30,6 +26,8 @@ import {
 } from '../utils/academicEngine';
 import type { AppView, MissedQuestion, StudentProfile } from '../types/study';
 import { AskSaarthiButton } from './AskSaarthiButton';
+import { GuidedTourModal } from './GuidedTourModal';
+import { AiMentorBannerCard, HomeToolkitSection } from './HomeToolkitSection';
 import { PWAInstallButton } from './PWAInstallButton';
 import { SyllabusBadge } from './SyllabusBadge';
 
@@ -79,6 +77,7 @@ export function DashboardView({
     }
   });
   const [showDailyAnswer, setShowDailyAnswer] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
 
   const dailyFiveMark = useMemo(() => {
     const exactMatch = OFFICIAL_PAPERS.filter(
@@ -146,11 +145,18 @@ export function DashboardView({
       {/* Greeting & Class Switcher */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
         <div>
-          <div className="mb-1.5">
+          <div className="mb-1.5 flex flex-wrap items-center gap-3">
             <SyllabusBadge
               session={activeSession}
               isCustom={Boolean(customStore && Object.keys(customStore.overrides).length > 0)}
             />
+            <button
+              type="button"
+              onClick={() => setTourOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-indigo-200 dark:border-indigo-800 bg-indigo-50/80 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <span>👋 New here? Take a 15-second tour</span>
+            </button>
           </div>
           <h1 className="font-display font-extrabold text-3xl sm:text-4xl tracking-tight text-slate-900 dark:text-white">
             Welcome back, {profile.name}
@@ -188,6 +194,9 @@ export function DashboardView({
           <PWAInstallButton compact />
         </div>
       </div>
+
+      {/* Prominent Free 24/7 AI Study Mentor Banner Card near top */}
+      <AiMentorBannerCard />
 
       {/* 4-Metric Progress Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -388,152 +397,7 @@ export function DashboardView({
             </section>
           )}
 
-          <div>
-            <h2 className="font-display font-bold text-xl text-slate-900 dark:text-white">
-              Start a study session
-            </h2>
-            <div className="mt-4 grid sm:grid-cols-2 gap-4">
-              <button
-                type="button"
-                onClick={() => onNavigate('generator')}
-                className="text-left rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-indigo-400 dark:hover:border-indigo-500 p-5 transition-colors cursor-pointer group"
-              >
-                <Sparkles className="w-6 h-6 text-indigo-600 dark:text-indigo-400" />
-                <h3 className="mt-3 font-display font-bold text-lg text-slate-900 dark:text-white">
-                  Exam Question Generator
-                </h3>
-                <p className="mt-1 text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                  Board-pattern MCQs, Assertion-Reasoning, Case Studies & marking schemes from
-                  notes, PDFs, or chapters.
-                </p>
-                <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 dark:text-indigo-400 group-hover:translate-x-0.5 transition-transform">
-                  Generate now <ArrowRight className="w-3.5 h-3.5" />
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => onNavigate('cheatsheet')}
-                className="text-left rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-emerald-400 dark:hover:border-emerald-500 p-5 transition-colors cursor-pointer group"
-              >
-                <FileText className="w-6 h-6 text-emerald-600 dark:text-emerald-400" />
-                <h3 className="mt-3 font-display font-bold text-lg text-slate-900 dark:text-white">
-                  1-Page Cheat Sheet Maker
-                </h3>
-                <p className="mt-1 text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                  Convert messy chapters or photos into clean formulas, key dates, definitions, and
-                  memory tricks.
-                </p>
-                <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 dark:text-emerald-400 group-hover:translate-x-0.5 transition-transform">
-                  Summarize notes <ArrowRight className="w-3.5 h-3.5" />
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => onNavigate('practice')}
-                className="text-left rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-amber-400 dark:hover:border-amber-500 p-5 transition-colors cursor-pointer group"
-              >
-                <Zap className="w-6 h-6 text-amber-500" />
-                <h3 className="mt-3 font-display font-bold text-lg text-slate-900 dark:text-white">
-                  Rapid Fire & Flashcards
-                </h3>
-                <p className="mt-1 text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                  60-second MCQ sprints with combo multipliers and swipeable active-recall cards.
-                </p>
-                <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-amber-600 dark:text-amber-400 group-hover:translate-x-0.5 transition-transform">
-                  Jump in <ArrowRight className="w-3.5 h-3.5" />
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => onNavigate('papers')}
-                className="text-left rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-indigo-400 dark:hover:border-indigo-500 p-5 transition-colors cursor-pointer group"
-              >
-                <BookOpenCheck className="w-6 h-6 text-indigo-600 dark:text-indigo-400" />
-                <h3 className="mt-3 font-display font-bold text-lg text-slate-900 dark:text-white">
-                  Sample Paper Hub
-                </h3>
-                <p className="mt-1 text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                  18 full-length 80-mark (39-Q) CBSE, ICSE & Bihar Board papers with Study & Exam modes.
-                </p>
-                <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 dark:text-indigo-400 group-hover:translate-x-0.5 transition-transform">
-                  Browse library <ArrowRight className="w-3.5 h-3.5" />
-                </span>
-              </button>
-            </div>
-          </div>
-
-          {/* Free Exam Suite Row */}
-          <div className="pt-2">
-            <div className="flex items-center justify-between gap-4">
-              <h2 className="font-display font-bold text-xl text-slate-900 dark:text-white">
-                Full Exam Suite
-              </h2>
-              <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-                100% Free · Unlocked
-              </span>
-            </div>
-            <div className="mt-4 grid sm:grid-cols-3 gap-4">
-              <button
-                type="button"
-                onClick={() => onNavigate('mock')}
-                className="text-left rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 hover:border-indigo-400 transition-colors cursor-pointer"
-              >
-                <div className="flex items-center justify-between gap-2 text-xs font-semibold">
-                  <span className="text-indigo-600 dark:text-indigo-400">
-                    Full-Length Mock Builder
-                  </span>
-                </div>
-                <p className="mt-2 font-semibold text-slate-900 dark:text-white">
-                  39-Q / 80-mark board papers
-                </p>
-                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                  Complete Sections A–E with full answer key and PDF print export.
-                </p>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => onNavigate('pdf-library')}
-                className="text-left rounded-2xl border border-emerald-200/80 dark:border-emerald-900/60 bg-emerald-50/40 dark:bg-emerald-950/20 p-5 hover:border-emerald-400 transition-colors cursor-pointer"
-              >
-                <div className="flex items-center justify-between gap-2 text-xs font-semibold">
-                  <span className="text-emerald-700 dark:text-emerald-400 inline-flex items-center gap-1">
-                    <FileDown className="w-3.5 h-3.5" />
-                    PDF Library & Generator
-                  </span>
-                </div>
-                <p className="mt-2 font-semibold text-slate-900 dark:text-white">
-                  Class 6–12 Notes & Worksheets
-                </p>
-                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                  Print-ready Notes PDF, 40-Q Worksheets & Top 30 Banks.
-                </p>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => onNavigate('coach')}
-                className="text-left rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 hover:border-indigo-400 transition-colors cursor-pointer"
-              >
-                <div className="flex items-center justify-between gap-2 text-xs font-semibold">
-                  <span className="text-indigo-600 dark:text-indigo-400">
-                    AI Weak-Area Coach
-                  </span>
-                </div>
-                <p className="mt-2 font-semibold text-slate-900 dark:text-white">
-                  Daily 5-min weak-spot drills
-                </p>
-                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                  {missedCount > 0
-                    ? `${missedCount} missed questions ready to drill.`
-                    : 'Automatically tracks missed questions across every quiz.'}
-                </p>
-              </button>
-            </div>
-          </div>
+          <HomeToolkitSection onNavigate={onNavigate} onShowToast={onShowToast} />
         </div>
 
         {/* Right Column: Pomodoro Focus Timer & Badges */}
@@ -648,6 +512,11 @@ export function DashboardView({
           </div>
         </div>
       </div>
+      <GuidedTourModal
+        open={tourOpen}
+        onClose={() => setTourOpen(false)}
+        onNavigate={onNavigate}
+      />
     </div>
   );
 }
