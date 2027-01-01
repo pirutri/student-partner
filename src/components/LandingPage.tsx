@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ArrowRight,
+  CalendarClock,
   Check,
   ChevronDown,
   Loader2,
@@ -17,18 +18,35 @@ import { studyApi } from '../services/api';
 import { fireCelebrationConfetti } from '../hooks/useStudyStore';
 import type { AppView, ExamQuestion, GeneratedPaper, MissedQuestion } from '../types/study';
 import { useMasterSyllabus } from '../hooks/useMasterSyllabus';
-import { GuidedTourModal } from './GuidedTourModal';
+import { getDailyRotationContext, getExamCountdown } from '../utils/academicEngine';
 import { AiMentorBannerCard, HomeToolkitSection } from './HomeToolkitSection';
-import { PWAInstallButton } from './PWAInstallButton';
-import { ReadinessHeroCard } from './ReadinessHeroCard';
 import { SyllabusBadge } from './SyllabusBadge';
 
 const BLUEPRINT_IMG = '/src/assets/images/feature_exam_blueprint_1798575106995.jpg';
 const PRACTICE_IMG = '/src/assets/images/feature_rapid_fire_1798575108376.jpg';
 
+const HERO_BOARDS: Array<{ label: string; value: string }> = [
+  { label: 'CBSE', value: 'CBSE' },
+  { label: 'ICSE', value: 'ICSE' },
+  { label: 'Bihar Board', value: 'Bihar Board (BSEB)' },
+];
+
+const HERO_CLASSES = [
+  'Class 6',
+  'Class 7',
+  'Class 8',
+  'Class 9',
+  'Class 10',
+  'Class 11',
+  'Class 12',
+];
+
 interface LandingPageProps {
   isDark: boolean;
   onToggleDark: () => void;
+  initialBoard: string;
+  initialClass: string;
+  onStartStudying: (classLevel: string, board: string) => void;
   onNavigate: (view: AppView) => void;
   onOpenAuth: () => void;
   onRecordQuestionAttempt: (opts: {
@@ -41,13 +59,22 @@ interface LandingPageProps {
 export function LandingPage({
   isDark,
   onToggleDark,
+  initialBoard,
+  initialClass,
+  onStartStudying,
   onNavigate,
   onOpenAuth,
   onRecordQuestionAttempt,
   onShowToast,
 }: LandingPageProps) {
   const { getSeenQuestions, recordSeenQuestions } = useProgress();
-  const { activeSession } = useMasterSyllabus();
+  const { activeSession, normalizeBoard } = useMasterSyllabus();
+  const countdown = useMemo(() => getExamCountdown(), []);
+  const dailyContext = useMemo(() => getDailyRotationContext(), []);
+  const [heroBoard, setHeroBoard] = useState<string>(() => normalizeBoard(initialBoard));
+  const [heroClass, setHeroClass] = useState<string>(() =>
+    HERO_CLASSES.includes(initialClass) ? initialClass : 'Class 10'
+  );
   const [selectedTopic, setSelectedTopic] = useState(DEMO_TOPICS[0]);
   const [customParagraph, setCustomParagraph] = useState(DEMO_TOPICS[0].snippet);
   const [demoLoading, setDemoLoading] = useState(false);
@@ -57,7 +84,6 @@ export function LandingPage({
   const [revealedAnswers, setRevealedAnswers] = useState<Record<string, boolean>>({});
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [imgFailed, setImgFailed] = useState<Record<string, boolean>>({});
-  const [tourOpen, setTourOpen] = useState(false);
 
   const handleRunDemo = async () => {
     setDemoLoading(true);
@@ -125,106 +151,153 @@ export function LandingPage({
 
   return (
     <div className="bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
-      {/* Hero Split with Interactive 10-Second Readiness Quiz above the fold */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-10 lg:pt-10 lg:pb-14 space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-3">
-            <p className="text-xs sm:text-sm font-semibold text-indigo-600 dark:text-indigo-400">
-              Classes 6–12 · CBSE, ICSE &amp; Bihar Board (BSEB)
-            </p>
-            <SyllabusBadge session={activeSession} />
-          </div>
-          <button
-            type="button"
-            onClick={() => setTourOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-indigo-200 dark:border-indigo-800 bg-indigo-50/80 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
+      {/* Clean, Uncluttered First Screen (Hero Focus) */}
+      <section className="min-h-[calc(100svh-3.5rem)] flex flex-col justify-center max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
+        <div className="text-center space-y-5">
+          {/* Crisp Trust Badge */}
+          <p className="inline-flex items-center justify-center px-4 py-1.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200/80 dark:border-indigo-800/80 text-xs sm:text-sm font-semibold text-indigo-700 dark:text-indigo-300">
+            2026-27 Updated NCERT &amp; Board Syllabus • 100% Free
+          </p>
+
+          {/* Bold, Clear Headline */}
+          <h1
+            className="font-display font-extrabold tracking-tight text-slate-900 dark:text-white leading-[1.08] max-w-2xl mx-auto"
+            style={{ fontSize: 'clamp(2.1rem, 5vw, 3.6rem)', textWrap: 'balance' }}
           >
-            <span>👋 New here? Take a 15-second tour</span>
-          </button>
+            Your Personal AI Exam Partner for 95%+ Marks
+          </h1>
         </div>
 
-        <div className="grid lg:grid-cols-12 gap-8 lg:gap-10 items-stretch">
-          <div className="lg:col-span-6 flex flex-col justify-center">
-            <h1
-              className="font-display font-extrabold tracking-tight text-slate-900 dark:text-white leading-[1.08]"
-              style={{ fontSize: 'clamp(2.15rem, 4vw, 3.5rem)', textWrap: 'balance' }}
-            >
-              Score 95%+ in 2027 boards — free, fast &amp; daily
-            </h1>
-            <p className="mt-4 text-base sm:text-lg text-slate-600 dark:text-slate-300 max-w-xl leading-relaxed">
-              Full 80-mark sample papers, 60-second rapid drills, print-ready revision PDFs,
-              handwritten answer grading, and a free 24/7 AI Study Mentor — all built for the{' '}
-              {activeSession} syllabus.
+        {/* Calm Single Hero Card with 2-Step Quick Selector + 1 Primary CTA */}
+        <div className="mt-8 rounded-3xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-8 shadow-xl shadow-slate-900/[0.04] dark:shadow-black/30 space-y-6">
+          {/* Step 1: Pick Board */}
+          <div className="space-y-2.5">
+            <p className="text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-300">
+              Step 1: Pick Board
             </p>
-
-            <div className="mt-7 flex flex-wrap items-center gap-3.5">
-              <button
-                type="button"
-                onClick={() => onNavigate('dashboard')}
-                className="inline-flex items-center justify-center gap-2 px-6 py-3 min-h-[48px] rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <span>Open Full Study Workspace</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-              <a
-                href="#toolkit"
-                className="inline-flex items-center justify-center px-5 py-3 min-h-[48px] rounded-xl border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-900 text-sm font-semibold transition-colors whitespace-nowrap"
-              >
-                Explore All 6 Free Tools
-              </a>
-              <PWAInstallButton />
-            </div>
-
-            <div className="mt-8 pt-5 border-t border-slate-200 dark:border-slate-800 flex flex-wrap gap-x-7 gap-y-2.5 text-xs sm:text-sm text-slate-600 dark:text-slate-400">
-              <span>
-                <strong className="font-mono tabular-nums text-slate-900 dark:text-white">18+</strong>{' '}
-                80-mark sample papers
-              </span>
-              <span>
-                <strong className="font-mono tabular-nums text-slate-900 dark:text-white">60s</strong>{' '}
-                daily rapid drills
-              </span>
-              <span>
-                <strong className="font-mono tabular-nums text-emerald-600 dark:text-emerald-400">100% Free</strong>{' '}
-                no paywalls
-              </span>
+            <div className="grid grid-cols-3 gap-2.5" role="group" aria-label="Step 1: Pick Board">
+              {HERO_BOARDS.map((b) => {
+                const active = normalizeBoard(heroBoard) === b.value;
+                return (
+                  <button
+                    key={b.value}
+                    type="button"
+                    onClick={() => setHeroBoard(b.value)}
+                    className={`min-h-[48px] px-2 sm:px-4 rounded-xl border text-xs sm:text-sm font-bold transition-all duration-150 cursor-pointer whitespace-nowrap ${
+                      active
+                        ? 'border-indigo-600 bg-indigo-600 text-white shadow-sm'
+                        : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-200 hover:border-indigo-400'
+                    }`}
+                  >
+                    {b.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          <div className="lg:col-span-6">
-            <ReadinessHeroCard
-              onNavigate={onNavigate}
-              onRecordQuestionAttempt={onRecordQuestionAttempt}
-              onShowToast={onShowToast}
+          {/* Step 2: Pick Class */}
+          <div className="space-y-2.5">
+            <p className="text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-300">
+              Step 2: Pick Class
+            </p>
+            <div
+              className="grid grid-cols-4 sm:grid-cols-7 gap-2"
+              role="group"
+              aria-label="Step 2: Pick Class"
+            >
+              {HERO_CLASSES.map((cls) => {
+                const active = heroClass === cls;
+                return (
+                  <button
+                    key={cls}
+                    type="button"
+                    onClick={() => setHeroClass(cls)}
+                    className={`min-h-[44px] px-2 rounded-xl border text-xs sm:text-sm font-semibold transition-all duration-150 cursor-pointer whitespace-nowrap ${
+                      active
+                        ? 'border-indigo-600 bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-200 ring-1 ring-indigo-600/30'
+                        : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:border-indigo-400'
+                    }`}
+                  >
+                    {cls}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Single Primary Full-Width CTA with subtle pulse/hover glow */}
+          <div className="relative pt-1">
+            <span
+              aria-hidden="true"
+              className="cta-halo-pulse pointer-events-none absolute inset-x-0 top-1 bottom-0 rounded-2xl bg-indigo-500/40 blur-md"
             />
+            <button
+              type="button"
+              onClick={() => onStartStudying(heroClass, heroBoard)}
+              className="relative w-full min-h-[58px] px-6 py-4 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-display font-extrabold text-base sm:text-lg shadow-lg shadow-indigo-600/30 hover:shadow-xl hover:shadow-indigo-600/40 transition-all duration-150 hover:-translate-y-0.5 active:scale-[0.99] cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/40"
+            >
+              🚀 Start Studying Free →
+            </button>
           </div>
-        </div>
-
-        {/* Subtle Live Social-Proof Ticker directly below Hero */}
-        <div
-          aria-label="Live student activity"
-          className="rounded-2xl border border-amber-200/80 dark:border-amber-900/60 bg-amber-50/70 dark:bg-amber-950/25 px-4 py-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs sm:text-sm font-medium text-amber-950 dark:text-amber-200 text-center"
-        >
-          <span>
-            🔥 <strong>1,420+ students</strong> practicing {activeSession} CBSE &amp; Bihar Board
-            papers today
-          </span>
-          <span aria-hidden="true" className="hidden sm:inline text-amber-400">
-            ·
-          </span>
-          <span className="text-amber-800 dark:text-amber-300">
-            Daily non-repeating questions &amp; instant marking schemes
-          </span>
-        </div>
-
-        {/* Prominent AI Study Mentor Banner Card */}
-        <AiMentorBannerCard />
-
-        {/* All-in-One 6-Tool Bento Grid */}
-        <div id="toolkit" className="scroll-mt-20 pt-2">
-          <HomeToolkitSection onNavigate={onNavigate} onShowToast={onShowToast} />
         </div>
       </section>
+
+      {/* Below the Fold: Cleanly Organized Supporting Sections */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6 pb-12">
+        {/* 2027 Exam Countdown */}
+        <section
+          aria-label={`${countdown.examYear} Exam Countdown`}
+          className="rounded-3xl border border-indigo-200/80 dark:border-indigo-900/70 bg-gradient-to-br from-indigo-600 via-indigo-700 to-violet-700 text-white p-5 sm:p-6 shadow-lg shadow-indigo-900/10"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+            <div className="flex items-start gap-4 min-w-0">
+              <div className="rounded-2xl bg-white/15 border border-white/25 px-4 py-3 text-center shrink-0 min-w-[88px]">
+                <p className="font-mono tabular-nums font-extrabold text-3xl leading-none">
+                  {countdown.isOngoing ? 'LIVE' : countdown.daysLeft}
+                </p>
+                <p className="mt-1 text-[10px] font-bold tracking-wider text-indigo-100">
+                  {countdown.isOngoing ? 'Exams On' : 'Days Left'}
+                </p>
+              </div>
+              <div className="min-w-0">
+                <p className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-200">
+                  <CalendarClock className="w-3.5 h-3.5 shrink-0" />
+                  <span>{countdown.examYear} Exam Countdown</span>
+                </p>
+                <h2 className="mt-1 font-display font-bold text-lg sm:text-xl leading-snug">
+                  {countdown.isOngoing
+                    ? `${countdown.examYear} Board & Annual Exams are underway!`
+                    : `${countdown.daysLeft} days until ${countdown.examYear} Board & Annual Exams (${countdown.targetDateLabel})`}
+                </h2>
+                <p className="mt-1 text-xs sm:text-sm text-indigo-100">
+                  Today&apos;s focus: <strong className="text-white">{dailyContext.lensTitle}</strong> ·{' '}
+                  {heroBoard} · {heroClass} · Session {activeSession}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => onStartStudying(heroClass, heroBoard)}
+              className="inline-flex items-center justify-center gap-2 px-5 py-3 min-h-[44px] rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs sm:text-sm transition-colors cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-center"
+            >
+              <span>Start Today&apos;s Target</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+        </section>
+
+        {/* Meet Your Free 24/7 AI Study Mentor */}
+        <div className="py-6">
+          <AiMentorBannerCard />
+        </div>
+
+        {/* 6-Tool All-in-One Exam Toolkit Bento Grid */}
+        <div id="toolkit" className="scroll-mt-20 py-6">
+          <HomeToolkitSection onNavigate={onNavigate} onShowToast={onShowToast} />
+        </div>
+      </div>
 
       {/* Live Interactive Demo */}
       <section
@@ -637,11 +710,6 @@ export function LandingPage({
           </div>
         </div>
       </footer>
-      <GuidedTourModal
-        open={tourOpen}
-        onClose={() => setTourOpen(false)}
-        onNavigate={onNavigate}
-      />
     </div>
   );
 }

@@ -13,6 +13,7 @@ import {
   Sparkles,
   Target,
   Timer,
+  X,
 } from 'lucide-react';
 import { ACHIEVEMENT_BADGES } from '../data/curriculum';
 import { OFFICIAL_PAPERS } from '../data/officialPapers';
@@ -37,6 +38,8 @@ interface DashboardViewProps {
   missedCount: number;
   missedQuestions: MissedQuestion[];
   vaultCount: number;
+  showReadyBanner?: boolean;
+  onDismissReadyBanner?: () => void;
   onNavigate: (view: AppView) => void;
   onUpdateClassBoard: (classLevel: string, board: string) => void;
   onPomodoroComplete: () => void;
@@ -54,14 +57,29 @@ export function DashboardView({
   accuracy,
   missedCount,
   vaultCount,
+  showReadyBanner = false,
+  onDismissReadyBanner,
   onNavigate,
   onUpdateClassBoard,
   onPomodoroComplete,
   onShowToast,
 }: DashboardViewProps) {
-  const { boards, classes, activeSession, normalizeBoard, customStore } = useMasterSyllabus();
+  const { boards, classes, activeSession, normalizeBoard, getSubjects, getChapters, customStore } =
+    useMasterSyllabus();
   const { recordBonusXp } = useProgress();
   const normalizedBoard = normalizeBoard(profile.board);
+  const classSubjects = useMemo(
+    () => getSubjects(normalizedBoard, profile.classLevel),
+    [getSubjects, normalizedBoard, profile.classLevel]
+  );
+  const [selectedSubject, setSelectedSubject] = useState<string>('');
+  const activeSubject = classSubjects.includes(selectedSubject)
+    ? selectedSubject
+    : classSubjects[0] || '';
+  const subjectChapters = useMemo(
+    () => (activeSubject ? getChapters(normalizedBoard, profile.classLevel, activeSubject) : []),
+    [getChapters, normalizedBoard, profile.classLevel, activeSubject]
+  );
   const [presetIdx, setPresetIdx] = useState(0);
   const [secondsLeft, setSecondsLeft] = useState(TIMER_PRESETS[0].seconds);
   const [running, setRunning] = useState(false);
@@ -141,7 +159,30 @@ export function DashboardView({
     ((TIMER_PRESETS[presetIdx].seconds - secondsLeft) / TIMER_PRESETS[presetIdx].seconds) * 100;
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-24 md:pb-12 space-y-8">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 pb-24 md:pb-12 space-y-6">
+      {/* Friendly Ready Banner after tapping Start Studying Free */}
+      {showReadyBanner && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="rounded-2xl border border-emerald-300/80 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 text-emerald-900 dark:text-emerald-200"
+        >
+          <p className="text-sm font-semibold leading-snug">
+            🎯 Ready! Pick any chapter below to start practicing or download PDFs.
+          </p>
+          {onDismissReadyBanner && (
+            <button
+              type="button"
+              onClick={onDismissReadyBanner}
+              aria-label="Dismiss ready message"
+              className="p-1.5 rounded-lg hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 cursor-pointer shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Greeting & Class Switcher */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
         <div>
@@ -194,6 +235,89 @@ export function DashboardView({
           <PWAInstallButton compact />
         </div>
       </div>
+
+      {/* Personalized Class Subjects & Quick Chapters */}
+      {classSubjects.length > 0 && (
+        <section
+          aria-label={`Your ${profile.classLevel} subjects and chapters`}
+          className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 space-y-4"
+        >
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div>
+              <h2 className="font-display font-bold text-lg sm:text-xl text-slate-900 dark:text-white">
+                Your {profile.classLevel} Subjects
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+                {normalizedBoard} · Session {activeSession} · Tap any chapter to practice or open PDF notes
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('pdf-library')}
+              className="text-xs sm:text-sm font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer whitespace-nowrap"
+            >
+              Open PDF Library →
+            </button>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {classSubjects.map((subject) => {
+              const active = subject === activeSubject;
+              return (
+                <button
+                  key={subject}
+                  type="button"
+                  onClick={() => setSelectedSubject(subject)}
+                  className={`px-3.5 py-2 min-h-[38px] rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    active
+                      ? 'bg-indigo-600 text-white'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 hover:text-indigo-700 dark:hover:text-indigo-300'
+                  }`}
+                >
+                  {subject}
+                </button>
+              );
+            })}
+          </div>
+
+          {subjectChapters.length > 0 && (
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+              {subjectChapters.slice(0, 6).map((ch) => (
+                <div
+                  key={ch}
+                  className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 px-3.5 py-2.5 flex items-center justify-between gap-2"
+                >
+                  <span className="text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-200 truncate">
+                    {ch}
+                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onNavigate('practice');
+                        onShowToast(`Starting ${activeSubject} practice · ${ch}`);
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold cursor-pointer whitespace-nowrap"
+                    >
+                      Practice
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onNavigate('pdf-library');
+                        onShowToast(`Open PDF notes for ${ch}`);
+                      }}
+                      className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-emerald-400 text-[11px] font-semibold cursor-pointer whitespace-nowrap"
+                    >
+                      PDF
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Prominent Free 24/7 AI Study Mentor Banner Card near top */}
       <AiMentorBannerCard />

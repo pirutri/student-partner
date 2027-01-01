@@ -30,6 +30,7 @@ function AppShell() {
   const store = useStudyStore();
   const [view, setView] = useState<AppView>(getInitialView);
   const [showAuthModal, setShowAuthModal] = useState(false);
+  const [showReadyBanner, setShowReadyBanner] = useState(false);
 
   useEffect(() => {
     const handlePopState = () => {
@@ -53,6 +54,18 @@ function AppShell() {
       window.history.pushState({}, '', '/');
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleStartStudying = (classLevel: string, board: string) => {
+    store.updateClassAndBoard(classLevel, board);
+    setShowReadyBanner(true);
+    setView('dashboard');
+    if (window.location.pathname === '/syllabus-updater') {
+      window.history.pushState({}, '', '/');
+    }
+    window.requestAnimationFrame(() => {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
   };
 
   return (
@@ -82,6 +95,9 @@ function AppShell() {
           <LandingPage
             isDark={store.isDark}
             onToggleDark={store.toggleDarkMode}
+            initialBoard={store.profile.board}
+            initialClass={store.profile.classLevel}
+            onStartStudying={handleStartStudying}
             onNavigate={navigate}
             onOpenAuth={() => setShowAuthModal(true)}
             onRecordQuestionAttempt={store.recordQuestionAttempt}
@@ -96,6 +112,8 @@ function AppShell() {
             missedCount={store.weakSpots.length}
             missedQuestions={store.weakSpots}
             vaultCount={store.vault.length}
+            showReadyBanner={showReadyBanner}
+            onDismissReadyBanner={() => setShowReadyBanner(false)}
             onNavigate={navigate}
             onUpdateClassBoard={store.updateClassAndBoard}
             onPomodoroComplete={store.recordFocusSessionComplete}

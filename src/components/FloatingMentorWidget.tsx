@@ -89,6 +89,7 @@ export function FloatingMentorWidget({
       return true;
     }
   });
+  const [welcomeDelayReady, setWelcomeDelayReady] = useState<boolean>(false);
   const [messages, setMessages] = useState<MentorMessage[]>([
     {
       id: 'welcome',
@@ -113,6 +114,14 @@ export function FloatingMentorWidget({
       dismissWelcomeBubble();
     }
   }, [isOpen, showWelcomeBubble, dismissWelcomeBubble]);
+
+  useEffect(() => {
+    if (!showWelcomeBubble) return;
+    const timer = window.setTimeout(() => {
+      setWelcomeDelayReady(true);
+    }, 3000);
+    return () => window.clearTimeout(timer);
+  }, [showWelcomeBubble]);
 
   const weakSpotSummary = useMemo(() => {
     return weakSpots
@@ -465,8 +474,8 @@ export function FloatingMentorWidget({
         </div>
       )}
 
-      {/* First-Visit Speech Bubble right above floating button */}
-      {!isOpen && showWelcomeBubble && (
+      {/* First-Visit Speech Bubble right above floating button (shown after 3s delay) */}
+      {!isOpen && showWelcomeBubble && welcomeDelayReady && (
         <div
           role="status"
           className="relative max-w-[270px] sm:max-w-[290px] rounded-2xl border border-indigo-200 dark:border-indigo-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 shadow-xl shadow-indigo-900/15 px-4 py-3 pr-8 text-xs sm:text-[13px] leading-snug"
