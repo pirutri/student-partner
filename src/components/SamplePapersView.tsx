@@ -26,7 +26,8 @@ import {
   seededShuffle,
   smoothScrollToElement,
 } from '../utils/academicEngine';
-import { AdSlotBottom, AdSlotHeader } from './AdSlotBanner';
+import { AdSlotBottom, AdSlotMid, AdSlotTop } from './AdSlotBanner';
+import { AskSaarthiButton } from './AskSaarthiButton';
 import { CBTExamSimulator } from './CBTExamSimulator';
 import { HandwritingGrader } from './HandwritingGrader';
 import { PrintableBoardPaper } from './PrintableBoardPaper';
@@ -298,9 +299,20 @@ export function SamplePapersView({
                     <span>
                       {q.section} · {q.type}
                     </span>
-                    <span className="font-mono tabular-nums font-semibold text-slate-700 dark:text-slate-300">
-                      {q.marks} {q.marks === 1 ? 'mark' : 'marks'}
-                    </span>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <AskSaarthiButton
+                        compact
+                        question={q.question}
+                        options={q.options}
+                        correctAnswer={q.correctAnswer}
+                        explanation={q.markingScheme.join(' | ')}
+                        subject={activePaper.subject}
+                        chapter={activePaper.title}
+                      />
+                      <span className="font-mono tabular-nums font-semibold text-slate-700 dark:text-slate-300">
+                        {q.marks} {q.marks === 1 ? 'mark' : 'marks'}
+                      </span>
+                    </div>
                   </div>
                   {q.casePassage && (
                     <div className="mt-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-4 text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
@@ -507,13 +519,13 @@ export function SamplePapersView({
         </div>
       </div>
 
-      <AdSlotHeader />
+      <AdSlotTop />
 
       {viewMode === 'papers' && (
         <RewardedUnlockCard
           rewardId="extra_mock_2"
-          title="Extra Full-Length Board Mock Paper #2"
-          description={`Unlock an extra shuffled 80-mark / 39-Q ${activeSession} paper rotated with today's lens (${dailyCtx.lensTitle}).`}
+          title="Bonus Topper Paper & Extra 80-Mark Mock #2"
+          description={`Unlock an extra shuffled 80-mark / 39-Q ${activeSession} topper paper rotated with today's lens (${dailyCtx.lensTitle}).`}
           unlockedLabel="Launch Bonus Mock #2"
           onUnlockedAction={() => {
             const pick = filtered[1] || filtered[0] || OFFICIAL_PAPERS[0];
@@ -626,6 +638,8 @@ export function SamplePapersView({
               ))}
             </div>
           )}
+
+          <AdSlotMid />
         </>
       ) : (
         <div className="space-y-6">

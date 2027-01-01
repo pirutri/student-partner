@@ -12,7 +12,7 @@ interface WhatsAppShareButtonProps {
 export function WhatsAppShareButton({
   title,
   subtitle = '',
-  label = 'Challenge Classmates on WhatsApp',
+  label = 'Challenge 3 Friends on WhatsApp to Beat My Score',
   scoreText = '',
   className = '',
 }: WhatsAppShareButtonProps) {

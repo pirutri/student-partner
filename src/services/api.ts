@@ -244,6 +244,8 @@ export const studyApi = {
     classLevel: string;
     subject: string;
     activeView: string;
+    weakSpots?: string[];
+    questionContext?: string;
     lastError?: string;
   }): Promise<{
     reply: string;

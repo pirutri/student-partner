@@ -21,7 +21,7 @@ import type {
   VaultItem,
 } from '../types/study';
 import { smoothScrollToElement } from '../utils/academicEngine';
-import { AdSlotHeader, AdSlotPdf } from './AdSlotBanner';
+import { AdSlotBottom, AdSlotMid, AdSlotTop } from './AdSlotBanner';
 import { PrintablePdfDocument } from './PrintablePdfDocument';
 import { RecommendedBooksCard } from './RecommendedBooksCard';
 import { RewardedUnlockCard } from './RewardedUnlockCard';
@@ -253,12 +253,12 @@ export function PdfLibraryView({ profile, onSaveToVault, onShowToast }: PdfLibra
       </div>
 
       {/* Top Ad Slot */}
-      <AdSlotHeader />
+      <AdSlotTop />
 
       {/* Bonus Topper Notes Unlock */}
       <RewardedUnlockCard
         rewardId="topper_notes_pdf"
-        title="Topper Handwritten Notes PDF (Bonus Pack)"
+        title="Bonus Topper Paper & Revision Notes PDF"
         description="Unlock a crisp topper-style summary sheet + formula/keyword map for your selected chapter — free forever."
         unlockedLabel="Generate Topper Notes"
         onUnlockedAction={() => {
@@ -412,6 +412,9 @@ export function PdfLibraryView({ profile, onSaveToVault, onShowToast }: PdfLibra
         )}
       </div>
 
+      {/* Mid Ad Slot */}
+      <AdSlotMid />
+
       {/* Print-Only Official A4 Layout */}
       {doc && <PrintablePdfDocument doc={doc} />}
 
@@ -478,8 +481,8 @@ export function PdfLibraryView({ profile, onSaveToVault, onShowToast }: PdfLibra
         </div>
       )}
 
-      {/* PDF Ad Slot */}
-      <AdSlotPdf />
+      {/* Bottom Ad Slot */}
+      <AdSlotBottom />
     </div>
   );
 }

@@ -199,6 +199,7 @@ export interface ProgressContextValue {
   seenQuestions: SeenQuestionsMap;
   allSeenHashes: SeenHashMap;
   recordQuestionAttempt: (opts: { isCorrect: boolean; missed?: MissedQuestionInput }) => void;
+  recordBonusXp: (points: number) => void;
   recordFocusSessionComplete: () => void;
   recordRapidFireScore: (score: number) => void;
   recordWeakSpot: (entry: MissedQuestionInput) => void;
@@ -314,6 +315,26 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
     },
     []
   );
+
+  const recordBonusXp = useCallback((points: number) => {
+    const safePoints = Math.max(0, Math.round(points));
+    if (safePoints <= 0) return;
+    const today = getLocalDateKey();
+    setProgress((prev) => {
+      const nextStreak = computeNextStreak(prev.streakDays, prev.lastQuestionDate, today);
+      const nextHistory = prev.studyDaysHistory.includes(today)
+        ? prev.studyDaysHistory
+        : [...prev.studyDaysHistory.slice(-29), today];
+      return {
+        ...prev,
+        xp: prev.xp + safePoints,
+        streakDays: nextStreak,
+        lastStudyDate: today,
+        lastQuestionDate: today,
+        studyDaysHistory: nextHistory,
+      };
+    });
+  }, []);
 
   const recordFocusSessionComplete = useCallback(() => {
     setProgress((prev) => {
@@ -461,6 +482,7 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
       seenQuestions,
       allSeenHashes,
       recordQuestionAttempt,
+      recordBonusXp,
       recordFocusSessionComplete,
       recordRapidFireScore,
       recordWeakSpot,
@@ -478,6 +500,7 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
       seenQuestions,
       allSeenHashes,
       recordQuestionAttempt,
+      recordBonusXp,
       recordFocusSessionComplete,
       recordRapidFireScore,
       recordWeakSpot,

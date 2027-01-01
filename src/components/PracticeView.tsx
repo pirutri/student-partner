@@ -42,6 +42,7 @@ import {
   smoothScrollToElement,
 } from '../utils/academicEngine';
 import { AdSlotBottom, AdSlotHeader } from './AdSlotBanner';
+import { AskSaarthiButton } from './AskSaarthiButton';
 import { GuidedStepBar } from './GuidedStepBar';
 import { RecommendedBooksCard } from './RecommendedBooksCard';
 import { SyllabusBadge } from './SyllabusBadge';
@@ -828,17 +829,28 @@ export function PracticeView({
                     {adpQuestion.topic} · {adpQuestion.questionFormat}
                     {adpFocusConcept ? ` · Targeted Retry` : ''}
                   </span>
-                  <span
-                    className={`px-2.5 py-0.5 rounded-md font-bold ${
-                      adpQuestion.difficulty === 'Competency / HOTS'
-                        ? 'bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300'
-                        : adpQuestion.difficulty === 'Standard'
-                        ? 'bg-indigo-100 dark:bg-indigo-950/70 text-indigo-800 dark:text-indigo-300'
-                        : 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300'
-                    }`}
-                  >
-                    {adpQuestion.difficulty}
-                  </span>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <AskSaarthiButton
+                      compact
+                      question={adpQuestion.question}
+                      options={adpQuestion.options}
+                      correctAnswer={adpQuestion.options[adpQuestion.correctIndex]}
+                      explanation={`${adpQuestion.ncertHint} Rule/Formula: ${adpQuestion.keyRuleOrFormula}. ${adpQuestion.explanation}`}
+                      subject={selSubject}
+                      chapter={selChapter}
+                    />
+                    <span
+                      className={`px-2.5 py-0.5 rounded-md font-bold ${
+                        adpQuestion.difficulty === 'Competency / HOTS'
+                          ? 'bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300'
+                          : adpQuestion.difficulty === 'Standard'
+                          ? 'bg-indigo-100 dark:bg-indigo-950/70 text-indigo-800 dark:text-indigo-300'
+                          : 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300'
+                      }`}
+                    >
+                      {adpQuestion.difficulty}
+                    </span>
+                  </div>
                 </div>
 
                 <p className="font-display font-bold text-lg sm:text-xl text-slate-900 dark:text-white leading-snug whitespace-pre-line">
@@ -1006,9 +1018,24 @@ export function PracticeView({
                       <span>
                         {q.section} · {q.type} · {q.difficulty}
                       </span>
-                      <span className="font-mono tabular-nums font-semibold text-slate-700 dark:text-slate-300">
-                        {q.marks} {q.marks === 1 ? 'mark' : 'marks'}
-                      </span>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <AskSaarthiButton
+                          compact
+                          question={q.question}
+                          options={q.options}
+                          correctAnswer={
+                            hasOptions && q.correctIndex >= 0
+                              ? q.options[q.correctIndex] || q.answer
+                              : q.answer
+                          }
+                          explanation={q.markingScheme.join(' | ')}
+                          subject={selSubject}
+                          chapter={selChapter}
+                        />
+                        <span className="font-mono tabular-nums font-semibold text-slate-700 dark:text-slate-300">
+                          {q.marks} {q.marks === 1 ? 'mark' : 'marks'}
+                        </span>
+                      </div>
                     </div>
                     {q.casePassage && (
                       <div className="mt-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-4 text-sm text-slate-700 dark:text-slate-300">
@@ -1089,6 +1116,29 @@ export function PracticeView({
                   </div>
                 );
               })}
+              {(() => {
+                const mcqQs = topicDrill.questions.filter(
+                  (q) => Array.isArray(q.options) && q.options.length > 0
+                );
+                const answeredMcqs = mcqQs.filter((q) => topicDrillAnswers[q.id] !== undefined);
+                if (mcqQs.length === 0 || answeredMcqs.length === 0) return null;
+                const rightMcqs = answeredMcqs.filter(
+                  (q) => topicDrillAnswers[q.id] === q.correctIndex
+                ).length;
+                const pct = Math.round((rightMcqs / answeredMcqs.length) * 100);
+                return (
+                  <div className="pt-5 flex flex-wrap items-center justify-between gap-3">
+                    <p className="text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200">
+                      Topic Drill Score: <strong>{rightMcqs}/{answeredMcqs.length}</strong> ({pct}% accuracy)
+                    </p>
+                    <WhatsAppShareButton
+                      title={`${selChapter || selSubject} Topic Drill (${selBoard} ${selClass})`}
+                      scoreText={`${rightMcqs}/${answeredMcqs.length} (${pct}% accuracy)`}
+                      label="Challenge 3 Friends on WhatsApp to Beat My Score"
+                    />
+                  </div>
+                );
+              })()}
             </div>
           )}
         </div>
@@ -1164,10 +1214,21 @@ export function PracticeView({
                     : ''
                 }`}
               >
-                <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                  {activeRfQ.subject} · {activeRfQ.topic}
-                  {rfSourceLabel ? ` · ${rfSourceLabel}` : ''}
-                </p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                    {activeRfQ.subject} · {activeRfQ.topic}
+                    {rfSourceLabel ? ` · ${rfSourceLabel}` : ''}
+                  </p>
+                  <AskSaarthiButton
+                    compact
+                    question={activeRfQ.question}
+                    options={activeRfQ.options}
+                    correctAnswer={activeRfQ.options[activeRfQ.correctIndex]}
+                    explanation={activeRfQ.explanation}
+                    subject={activeRfQ.subject || selSubject}
+                    chapter={activeRfQ.chapter || selChapter}
+                  />
+                </div>
                 <h3 className="mt-2 font-display font-bold text-xl sm:text-2xl text-slate-900 dark:text-white leading-snug">
                   {activeRfQ.question}
                 </h3>
@@ -1223,7 +1284,7 @@ export function PracticeView({
                     scoreText={`${rfScore} pts (${rfCorrect}/${rfAnswered} right · ${
                       rfAnswered > 0 ? Math.round((rfCorrect / rfAnswered) * 100) : 0
                     }% accuracy)`}
-                    label="Challenge Classmates on WhatsApp"
+                    label="Challenge 3 Friends on WhatsApp to Beat My Score"
                   />
                 </div>
               </div>
@@ -1383,9 +1444,20 @@ export function PracticeView({
                           key={dq.id}
                           className="pt-4 border-t border-slate-100 dark:border-slate-800"
                         >
-                          <p className="text-xs text-indigo-600 dark:text-indigo-400 font-medium">
-                            Drill Q{idx + 1} · {dq.topic}
-                          </p>
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-xs text-indigo-600 dark:text-indigo-400 font-medium">
+                              Drill Q{idx + 1} · {dq.topic}
+                            </p>
+                            <AskSaarthiButton
+                              compact
+                              question={dq.question}
+                              options={dq.options}
+                              correctAnswer={dq.options[dq.correctIndex]}
+                              explanation={dq.explanation}
+                              subject={selSubject}
+                              chapter={dq.topic}
+                            />
+                          </div>
                           <p className="mt-1 font-medium text-slate-900 dark:text-white">
                             {dq.question}
                           </p>
@@ -1504,14 +1576,25 @@ export function PracticeView({
                                 {m.question}
                               </p>
                             </div>
-                            <button
-                              type="button"
-                              onClick={() => onClearMissed(m.id)}
-                              className="p-2 text-slate-400 hover:text-rose-500 cursor-pointer shrink-0"
-                              aria-label="Remove weak spot"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <AskSaarthiButton
+                                compact
+                                question={m.question}
+                                options={m.options}
+                                correctAnswer={m.correctAnswer}
+                                explanation={m.explanation}
+                                subject={m.subject}
+                                chapter={m.topic}
+                              />
+                              <button
+                                type="button"
+                                onClick={() => onClearMissed(m.id)}
+                                className="p-2 text-slate-400 hover:text-rose-500 cursor-pointer shrink-0"
+                                aria-label="Remove weak spot"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
                           </div>
 
                           {hasOptions && m.options && (

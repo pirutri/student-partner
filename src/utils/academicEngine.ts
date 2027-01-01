@@ -143,3 +143,30 @@ export function smoothScrollToElement(id: string, delayMs = 90): void {
     }
   }, delayMs);
 }
+
+/**
+ * Computes live countdown to Board & Annual Exams (Feb 15).
+ * Automatically rolls over to the next exam year once the academic session rolls on April 1.
+ */
+export function getExamCountdown(now: Date = new Date()): {
+  examYear: number;
+  targetDateLabel: string;
+  daysLeft: number;
+  isOngoing: boolean;
+} {
+  const session = getActiveAcademicSession(now);
+  const startYear = Number(session.slice(0, 4)) || now.getFullYear();
+  const examYear = startYear + 1;
+  const target = new Date(examYear, 1, 15, 9, 0, 0); // Feb 15
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const startOfTarget = new Date(target.getFullYear(), target.getMonth(), target.getDate());
+  const diffMs = startOfTarget.getTime() - startOfToday.getTime();
+  const rawDays = Math.ceil(diffMs / 86400000);
+  return {
+    examYear,
+    targetDateLabel: `Feb 15, ${examYear}`,
+    daysLeft: Math.max(0, rawDays),
+    isOngoing: rawDays <= 0,
+  };
+}
+

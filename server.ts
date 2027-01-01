@@ -1957,7 +1957,7 @@ Include crisp step-by-step board markingScheme points totaling exact marks.`;
 });
 
 // ============================================================================
-// Floating 24/7 AI Study Mentor & App Guide (English or Hinglish)
+// Saarthi AI — 24/7 Study Mentor & App Guide (English or Hinglish)
 // ============================================================================
 app.post('/api/mentor', async (req: Request, res: Response) => {
   if (!ensureGeminiConfigured(res)) return;
@@ -1970,31 +1970,57 @@ app.post('/api/mentor', async (req: Request, res: Response) => {
       classLevel = 'Class 10',
       subject = 'Science',
       activeView = 'dashboard',
+      weakSpots = [],
+      questionContext = '',
       lastError = '',
     } = req.body ?? {};
 
     const cleanMsg = String(message || '').slice(0, 1200).trim();
     const cleanErr = String(lastError || '').slice(0, 400).trim();
-    const langMode = language === 'english' ? 'simple clear English' : 'friendly Hinglish (Hindi written in English script, mixed with clear English study terms)';
+    const cleanQuestionCtx = String(questionContext || '').slice(0, 1800).trim();
+    const cleanWeakSpots = Array.isArray(weakSpots)
+      ? weakSpots
+          .map((w) => String(w || '').trim().slice(0, 120))
+          .filter(Boolean)
+          .slice(0, 6)
+      : [];
+    const langMode =
+      language === 'english'
+        ? 'simple clear English (student-friendly NCERT phrasing)'
+        : 'friendly Hinglish (Hindi written in English script, mixed with exact English NCERT/board keywords)';
     const sylCtx = resolveActiveSyllabusContext(String(board), String(classLevel), String(subject));
+    const todayStr = new Date().toISOString().slice(0, 10);
 
-    if (!cleanMsg && !cleanErr) {
+    if (!cleanMsg && !cleanErr && !cleanQuestionCtx) {
       res.status(400).json({ error: 'Ask a study question or pick a quick guide option.' });
       return;
     }
 
     const prompt = [
-      `You are the 24/7 AI Study Mentor & App Guide inside "Student Partner" (100% free Indian school exam prep app for Classes 6–12, Session ${sylCtx.session}).`,
+      `You are "Saarthi AI", the trusted 24/7 Study Mentor & Board Exam Guide inside "Student Partner" (100% free Indian school exam prep app for Classes 6–12, Active Academic Session ${sylCtx.session}, Today: ${todayStr}).`,
       `Student Profile: ${sylCtx.board} · ${sylCtx.classLevel} · ${sylCtx.subject} · Currently on view: "${activeView}".`,
-      `Reply language: ${langMode}. Keep the answer warm, motivating, crystal-clear, and concise (under 140 words) with short bullet points or bold key formulas when helpful.`,
-      cleanErr ? `The student encountered this app/network error: "${cleanErr}". Briefly explain why it happens and suggest clicking Auto-Fix & Reload.` : '',
-      `Student's question / request:\n"${cleanMsg || 'Which feature should I use next for my upcoming exam?'}"`,
-      'Available app features you can recommend (pick the single best recommendedView):',
+      cleanWeakSpots.length > 0
+        ? `Student's Recorded Weak Spots (prioritize revising these when relevant): ${cleanWeakSpots.join(' | ')}`
+        : 'No weak spots recorded yet — encourage starting a quick practice drill or sample paper.',
+      `Reply language: ${langMode}. Keep the tone warm, motivating, structured, and crisp with short bullets or numbered steps. Maximum ~220 words (longer only if showing a full 5-mark model answer or 7-day plan).`,
+      cleanQuestionCtx
+        ? `SPECIFIC QUESTION CONTEXT (give a clear step-by-step NCERT explanation, highlight exact board keywords, and point out common student mistakes to avoid):\n${cleanQuestionCtx}`
+        : '',
+      cleanErr
+        ? `The student encountered this app/network error: "${cleanErr}". Briefly explain why it happens and suggest tapping "Fix / Refresh app data" inside Saarthi AI.`
+        : '',
+      `Student's request:\n"${cleanMsg || 'Guide me on what to study next for my exam.'}"`,
+      'Task-specific guidance:',
+      '- If asked "how to use this app", give a numbered 4-step walkthrough covering Home Countdown -> Practice (Rapid 60s / Adaptive) -> 80-Mark Sample Papers -> Free PDF Library.',
+      '- If asked for a "7-day exam plan", give a realistic Day 1 to Day 7 board-prep schedule personalized to their Class, Board, Session ' + sylCtx.session + ', and Weak Spots.',
+      '- If asked for "today\'s top 5-mark board question", pick a fresh, high-weightage competency/board question strictly from the active ' + sylCtx.session + ' allowed syllabus (' + sylCtx.chapters.slice(0, 10).join(', ') + ') using today\'s date (' + todayStr + '), followed by crisp step-by-step marking-scheme bullets.',
+      'Available app features (pick the single best recommendedView):',
       '- "generator": AI Exam Questions, 1-Page Cheat Sheet, Top 30 Likely, or Full 80-Mark Mock Paper Builder',
       '- "practice": 60-Second Rapid Fire Quiz, Adaptive Exam Trainer, Flashcards, & Weak-Area Coach',
       '- "papers": Sample Paper Hub (18 full 80-mark / 39-Q papers with Study Mode & CBT Exam Simulator)',
       '- "pdf-library": Class 6–12 PDF Library & Generator (Master Notes PDF, 40-Q Worksheet PDF, Top 30 Bank PDF)',
       '- "vault": Study Vault & saved Weak Spots',
+      '- "dashboard": Home 2027 Exam Countdown & Daily 5-Mark Target',
       'Return strictly valid JSON with reply, recommendedView (one of: "generator", "practice", "papers", "pdf-library", "vault", "dashboard"), recommendedLabel (short 2–4 word button text), and suggestedFollowUps (2–3 short tap-to-ask questions).',
     ]
       .filter(Boolean)
@@ -2003,8 +2029,8 @@ app.post('/api/mentor', async (req: Request, res: Response) => {
     const response = await generateWithFallback({
       contents: prompt,
       config: {
-        temperature: 0.7,
-        systemInstruction: `Stay strictly aligned to the ${sylCtx.session} ${sylCtx.board} NCERT curriculum. Do not teach deleted topics (${sylCtx.deletedTopics.slice(0, 10).join(', ') || 'none'}). Return strictly valid JSON.`,
+        temperature: 0.75,
+        systemInstruction: `You are Saarthi AI, strictly aligned to the ${sylCtx.session} ${sylCtx.board} NCERT curriculum. NEVER teach deleted topics (${sylCtx.deletedTopics.slice(0, 12).join(', ') || 'none'}). Return strictly valid JSON.`,
         responseMimeType: 'application/json',
         responseJsonSchema: {
           type: 'object',

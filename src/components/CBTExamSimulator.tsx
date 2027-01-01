@@ -16,6 +16,7 @@ import type { OfficialPaper } from '../data/officialPapers';
 import { fireCelebrationConfetti } from '../hooks/useStudyStore';
 import type { MissedQuestion } from '../types/study';
 import { AdSlotBottom } from './AdSlotBanner';
+import { AskSaarthiButton } from './AskSaarthiButton';
 import { HandwritingGrader } from './HandwritingGrader';
 import { PrintableBoardPaper } from './PrintableBoardPaper';
 import { RecommendedBooksCard } from './RecommendedBooksCard';
@@ -399,25 +400,36 @@ export function CBTExamSimulator({
                   <span>
                     {q.section} · {q.type} · {q.marks} {q.marks === 1 ? 'mark' : 'marks'}
                   </span>
-                  {isMcq && (
-                    <span
-                      className={`inline-flex items-center gap-1 font-semibold ${
-                        isRight
-                          ? 'text-emerald-600 dark:text-emerald-400'
-                          : 'text-rose-600 dark:text-rose-400'
-                      }`}
-                    >
-                      {isRight ? (
-                        <>
-                          <CheckCircle2 className="w-3.5 h-3.5" /> Correct
-                        </>
-                      ) : (
-                        <>
-                          <XCircle className="w-3.5 h-3.5" /> {picked ? 'Wrong' : 'Skipped'} · Saved to Weak Spots
-                        </>
-                      )}
-                    </span>
-                  )}
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <AskSaarthiButton
+                      compact
+                      question={q.question}
+                      options={q.options}
+                      correctAnswer={q.correctAnswer}
+                      explanation={q.markingScheme.join(' | ')}
+                      subject={paper.subject}
+                      chapter={paper.title}
+                    />
+                    {isMcq && (
+                      <span
+                        className={`inline-flex items-center gap-1 font-semibold ${
+                          isRight
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-rose-600 dark:text-rose-400'
+                        }`}
+                      >
+                        {isRight ? (
+                          <>
+                            <CheckCircle2 className="w-3.5 h-3.5" /> Correct
+                          </>
+                        ) : (
+                          <>
+                            <XCircle className="w-3.5 h-3.5" /> {picked ? 'Wrong' : 'Skipped'} · Saved to Weak Spots
+                          </>
+                        )}
+                      </span>
+                    )}
+                  </div>
                 </div>
                 <p className="text-sm sm:text-base font-medium text-slate-900 dark:text-white whitespace-pre-line">
                   <span className="font-mono mr-2 text-indigo-600 dark:text-indigo-400">
@@ -471,7 +483,7 @@ export function CBTExamSimulator({
               title={paper.title}
               scoreText={`${totalMcqRight}/${totalMcqs} (${mcqPct}% accuracy)`}
               subtitle="Completed in Real CBT Exam Mode!"
-              label="Challenge Classmates on WhatsApp"
+              label="Challenge 3 Friends on WhatsApp to Beat My Score"
             />
           </div>
           <RecommendedBooksCard

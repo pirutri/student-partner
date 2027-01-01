@@ -195,10 +195,12 @@ export function RewardedUnlockCard({
               <button
                 type="button"
                 onClick={handleShareUnlock}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[38px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[38px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
               >
-                <Share2 className="w-4 h-4" />
-                <span>Share with 2 Friends ({Math.min(2, shareCount)}/2)</span>
+                <Share2 className="w-4 h-4 shrink-0" />
+                <span>
+                  Share in 2 Class Groups to Unlock Bonus Topper Paper &amp; Notes PDF ({Math.min(2, shareCount)}/2)
+                </span>
               </button>
             </div>
           </div>

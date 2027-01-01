@@ -1,8 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   Award,
   BookOpenCheck,
+  CalendarClock,
+  CheckCircle2,
+  Eye,
+  EyeOff,
   FileDown,
   FileText,
   Flame,
@@ -15,9 +19,17 @@ import {
   Zap,
 } from 'lucide-react';
 import { ACHIEVEMENT_BADGES } from '../data/curriculum';
+import { OFFICIAL_PAPERS } from '../data/officialPapers';
+import { useProgress } from '../context/ProgressContext';
 import { useMasterSyllabus } from '../hooks/useMasterSyllabus';
 import { fireCelebrationConfetti } from '../hooks/useStudyStore';
+import {
+  getDailyRotationContext,
+  getExamCountdown,
+  smoothScrollToElement,
+} from '../utils/academicEngine';
 import type { AppView, MissedQuestion, StudentProfile } from '../types/study';
+import { AskSaarthiButton } from './AskSaarthiButton';
 import { PWAInstallButton } from './PWAInstallButton';
 import { SyllabusBadge } from './SyllabusBadge';
 
@@ -50,10 +62,56 @@ export function DashboardView({
   onShowToast,
 }: DashboardViewProps) {
   const { boards, classes, activeSession, normalizeBoard, customStore } = useMasterSyllabus();
+  const { recordBonusXp } = useProgress();
   const normalizedBoard = normalizeBoard(profile.board);
   const [presetIdx, setPresetIdx] = useState(0);
   const [secondsLeft, setSecondsLeft] = useState(TIMER_PRESETS[0].seconds);
   const [running, setRunning] = useState(false);
+
+  const countdown = useMemo(() => getExamCountdown(), []);
+  const dailyContext = useMemo(() => getDailyRotationContext(), []);
+  const dailySolvedStorageKey = `sp_daily_5m_${dailyContext.dateKey}`;
+  const [dailySolved, setDailySolved] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(dailySolvedStorageKey) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [showDailyAnswer, setShowDailyAnswer] = useState(false);
+
+  const dailyFiveMark = useMemo(() => {
+    const exactMatch = OFFICIAL_PAPERS.filter(
+      (p) =>
+        p.classLevel === profile.classLevel &&
+        (p.board.toLowerCase() === normalizedBoard.toLowerCase() ||
+          p.board.toLowerCase().includes(normalizedBoard.toLowerCase().split(' ')[0]))
+    );
+    const classOnly = OFFICIAL_PAPERS.filter((p) => p.classLevel === profile.classLevel);
+    const poolPapers =
+      exactMatch.length > 0 ? exactMatch : classOnly.length > 0 ? classOnly : OFFICIAL_PAPERS;
+    const candidates = poolPapers.flatMap((p) =>
+      p.questions
+        .filter((q) => q.marks === 5 || q.type === 'LA')
+        .map((q) => ({ paper: p, q }))
+    );
+    if (candidates.length === 0) return null;
+    const pickIdx = (dailyContext.dayOfYear + profile.classLevel.length * 3) % candidates.length;
+    return candidates[pickIdx];
+  }, [dailyContext.dayOfYear, normalizedBoard, profile.classLevel]);
+
+  const handleMarkDailySolved = () => {
+    if (dailySolved) return;
+    setDailySolved(true);
+    try {
+      localStorage.setItem(dailySolvedStorageKey, '1');
+    } catch {
+      // ignore quota errors
+    }
+    recordBonusXp(25);
+    fireCelebrationConfetti();
+    onShowToast("Daily 5-Mark Target solved! +25 XP added to your streak.");
+  };
 
   useEffect(() => {
     if (!running) return;
@@ -187,10 +245,149 @@ export function DashboardView({
         </div>
       </div>
 
+      {/* 2027 Exam Countdown & Today's Target Card */}
+      <section
+        aria-label={`${countdown.examYear} Exam Countdown and Today's Target`}
+        className="rounded-3xl border border-indigo-200/80 dark:border-indigo-900/70 bg-gradient-to-br from-indigo-600 via-indigo-700 to-violet-700 text-white p-5 sm:p-6 shadow-lg shadow-indigo-900/15"
+      >
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+          <div className="flex items-start gap-4 min-w-0">
+            <div className="rounded-2xl bg-white/15 border border-white/25 px-4 py-3 text-center shrink-0 min-w-[92px]">
+              <p className="font-mono tabular-nums font-extrabold text-3xl sm:text-4xl leading-none">
+                {countdown.isOngoing ? 'LIVE' : countdown.daysLeft}
+              </p>
+              <p className="mt-1 text-[10px] font-bold uppercase tracking-wider text-indigo-100">
+                {countdown.isOngoing ? 'Exams On' : 'Days Left'}
+              </p>
+            </div>
+            <div className="min-w-0">
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-200">
+                <CalendarClock className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {countdown.examYear} Exam Countdown &amp; Today&apos;s Target
+                </span>
+              </div>
+              <h2 className="mt-1 font-display font-bold text-lg sm:text-xl leading-snug">
+                {countdown.isOngoing
+                  ? `${countdown.examYear} Board & Annual Exams are underway!`
+                  : `${countdown.daysLeft} days until ${countdown.examYear} Board & Annual Exams (${countdown.targetDateLabel})`}
+              </h2>
+              <p className="mt-1 text-xs sm:text-sm text-indigo-100 leading-relaxed">
+                Today&apos;s focus: <strong className="text-white">{dailyContext.lensTitle}</strong> ·{' '}
+                {normalizedBoard} {profile.classLevel} · Session {activeSession}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                smoothScrollToElement('daily-5mark-card', 60);
+              }}
+              className="inline-flex items-center justify-center gap-2 px-4 sm:px-5 py-3 min-h-[44px] rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs sm:text-sm shadow-md transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Target className="w-4 h-4 shrink-0" />
+              <span>
+                {dailySolved
+                  ? "Today's 5-Mark Question Solved ✓"
+                  : "Solve Today's 5-Mark Predicted Question (+25 XP)"}
+              </span>
+            </button>
+          </div>
+        </div>
+      </section>
+
       {/* Main Two-Column Grid */}
       <div className="grid lg:grid-cols-12 gap-6 items-start">
         {/* Study Launchpad */}
         <div className="lg:col-span-8 space-y-6">
+          {/* Inline Daily 5-Mark Predicted Question Card */}
+          {dailyFiveMark && (
+            <section
+              id="daily-5mark-card"
+              aria-label="Today's 5-Mark Predicted Question"
+              className="scroll-mt-24 rounded-2xl border border-amber-300/80 dark:border-amber-800/70 bg-white dark:bg-slate-900 p-5 sm:p-6 shadow-sm space-y-4"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
+                    Today&apos;s 5-Mark Predicted Question
+                  </span>
+                  <span className="text-xs text-slate-400">·</span>
+                  <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                    {dailyFiveMark.paper.board} · {dailyFiveMark.paper.classLevel} ·{' '}
+                    {dailyFiveMark.paper.subject}
+                  </span>
+                </div>
+                <span className="text-xs font-mono font-bold text-emerald-700 dark:text-emerald-400">
+                  {dailySolved ? 'Earned +25 XP' : '5 Marks · +25 XP'}
+                </span>
+              </div>
+
+              <p className="text-sm sm:text-base font-medium text-slate-900 dark:text-slate-100 leading-relaxed whitespace-pre-line">
+                {dailyFiveMark.q.question}
+              </p>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setShowDailyAnswer((v) => !v)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[38px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:border-indigo-400 text-xs font-semibold text-slate-800 dark:text-slate-100 cursor-pointer"
+                >
+                  {showDailyAnswer ? (
+                    <EyeOff className="w-3.5 h-3.5" />
+                  ) : (
+                    <Eye className="w-3.5 h-3.5" />
+                  )}
+                  <span>{showDailyAnswer ? 'Hide Model Answer' : 'Reveal Model Answer'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleMarkDailySolved}
+                  disabled={dailySolved}
+                  className={`inline-flex items-center gap-1.5 px-4 py-2 min-h-[38px] rounded-xl text-xs font-bold transition-colors ${
+                    dailySolved
+                      ? 'bg-emerald-100 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 cursor-default'
+                      : 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer'
+                  }`}
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>
+                    {dailySolved ? 'Completed Today (+25 XP)' : 'Mark Solved (+25 XP)'}
+                  </span>
+                </button>
+
+                <AskSaarthiButton
+                  question={dailyFiveMark.q.question}
+                  correctAnswer={dailyFiveMark.q.correctAnswer}
+                  explanation={dailyFiveMark.q.markingScheme.join(' | ')}
+                  subject={dailyFiveMark.paper.subject}
+                  chapter={dailyFiveMark.paper.title}
+                />
+              </div>
+
+              {showDailyAnswer && (
+                <div className="rounded-xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/70 dark:bg-emerald-950/25 p-4 space-y-2.5 text-xs sm:text-sm">
+                  <p className="font-bold text-emerald-900 dark:text-emerald-300">
+                    Topper Model Answer &amp; Board Marking Scheme
+                  </p>
+                  <p className="text-slate-800 dark:text-slate-200 whitespace-pre-line leading-relaxed">
+                    {dailyFiveMark.q.correctAnswer}
+                  </p>
+                  {dailyFiveMark.q.markingScheme.length > 0 && (
+                    <ul className="list-disc pl-5 space-y-1 text-slate-700 dark:text-slate-300">
+                      {dailyFiveMark.q.markingScheme.map((step, i) => (
+                        <li key={i}>{step}</li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </section>
+          )}
+
           <div>
             <h2 className="font-display font-bold text-xl text-slate-900 dark:text-white">
               Start a study session

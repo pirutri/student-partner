@@ -14,6 +14,7 @@ import { SyllabusUpdaterView } from './components/SyllabusUpdaterView';
 import { TopNav, WorkspaceQuickBar } from './components/TopNav';
 import { VaultView } from './components/VaultView';
 import { ProgressProvider } from './context/ProgressContext';
+import { SaarthiProvider } from './context/SaarthiContext';
 import { MasterSyllabusProvider } from './hooks/useMasterSyllabus';
 import { useStudyStore } from './hooks/useStudyStore';
 import type { AppView } from './types/study';
@@ -199,6 +200,7 @@ function AppShell() {
         board={store.profile.board}
         classLevel={store.profile.classLevel}
         activeView={view}
+        weakSpots={store.weakSpots}
         onNavigate={navigate}
         onShowToast={store.showToast}
       />
@@ -211,7 +213,9 @@ export default function App() {
     <AppErrorBoundary>
       <ProgressProvider>
         <MasterSyllabusProvider>
-          <AppShell />
+          <SaarthiProvider>
+            <AppShell />
+          </SaarthiProvider>
         </MasterSyllabusProvider>
       </ProgressProvider>
     </AppErrorBoundary>

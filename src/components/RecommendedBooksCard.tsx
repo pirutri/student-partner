@@ -1,4 +1,5 @@
 import { BookOpen, ExternalLink } from 'lucide-react';
+import { getActiveAcademicSession } from '../utils/academicEngine';
 
 interface RecommendedBooksCardProps {
   board?: string;
@@ -24,18 +25,20 @@ export function RecommendedBooksCard({
   className = '',
 }: RecommendedBooksCardProps) {
   const shortBoard = board.includes('Bihar') ? 'BSEB Bihar Board' : board;
+  const session = getActiveAcademicSession();
+  const examYear = (Number(session.slice(0, 4)) || 2026) + 1;
   const books = [
     {
-      title: `Oswaal ${shortBoard} ${classLevel} ${subject} Question Bank (2026–27)`,
+      title: `Oswaal ${shortBoard} ${classLevel} ${subject} Question Bank (${examYear})`,
       subtitle: 'Chapterwise solved papers, competency MCQs & topper answers',
       badge: 'Topper Choice',
-      url: buildAmazonSearchUrl(`Oswaal ${shortBoard} ${classLevel} ${subject} Question Bank 2026`),
+      url: buildAmazonSearchUrl(`Oswaal ${shortBoard} ${classLevel} ${subject} Question Bank ${examYear}`),
     },
     {
-      title: `Educart ${shortBoard} ${classLevel} ${subject} Sample Papers`,
+      title: `Educart ${shortBoard} ${classLevel} ${subject} Sample Papers (${examYear})`,
       subtitle: 'Full 80-mark mock sets with step-by-step board marking schemes',
       badge: 'Best Practice',
-      url: buildAmazonSearchUrl(`Educart ${shortBoard} ${classLevel} ${subject} Sample Papers`),
+      url: buildAmazonSearchUrl(`Educart ${shortBoard} ${classLevel} ${subject} Sample Papers ${examYear}`),
     },
     {
       title: `NCERT Exemplar & ${classLevel} ${subject} Reference Book`,
@@ -47,7 +50,7 @@ export function RecommendedBooksCard({
 
   return (
     <section
-      aria-label="Recommended books"
+      aria-label={`Amazon Recommended ${examYear} Exam Books`}
       className={`no-print rounded-2xl border border-amber-200/80 dark:border-amber-900/60 bg-amber-50/50 dark:bg-amber-950/20 p-5 sm:p-6 space-y-4 ${className}`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -55,10 +58,10 @@ export function RecommendedBooksCard({
           <BookOpen className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
           <div>
             <h3 className="font-display font-bold text-base sm:text-lg text-slate-900 dark:text-white">
-              Best Books for 95%+ in Your Class
+              Amazon Recommended {examYear} Exam Books
             </h3>
             <p className="text-xs text-slate-600 dark:text-slate-400">
-              Handpicked {shortBoard} {classLevel} {subject} study guides on Amazon India
+              Handpicked {shortBoard} {classLevel} {subject} study guides for {session} exams
             </p>
           </div>
         </div>
